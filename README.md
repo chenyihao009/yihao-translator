@@ -1,4 +1,4 @@
-# [⬇ 下载 YIHAO 翻译器（ZIP）](https://github.com/chenyihao009/yihao-translator-/archive/refs/heads/main.zip)
+# [⬇ 下载 YIHAO 翻译器（ZIP）](https://github.com/chenyihao009/yihao-translator/archive/refs/heads/main.zip)
 
 YouTube 整句双语字幕。下载解压后即可加载，无需编译。
 
@@ -23,6 +23,8 @@ YouTube 整句双语字幕。下载解压后即可加载，无需编译。
 ![首次设置：填写自己的DeepSeek密钥并点击保存密钥](docs/assets/settings-page.png)
 
 ## ④ 回到视频，开始翻译
+
+随时可从翻译面板底部的 **设置与 API 密钥** 添加或更换密钥。密钥被删除或失效时，报错下方会显示 **更换密钥**；保存新密钥后回到面板点击开始或继续翻译，无需先刷新视频。
 
 回到视频点击 **开始翻译**，等待预读、翻译和自动审校（均按 API 用量计费）。暂时不用时，关闭标题旁的 **启用翻译**；字号和背景在“字幕样式”里调整。
 

@@ -6,7 +6,7 @@
   const DEFAULT_STYLE={fontSize:DEFAULT_FONT_SIZE,sourceScale:SOURCE_SCALE,mainColor:'#ffffff',sourceColor:'#c6cbd0',mainBold:true,sourceBold:false,mainShadow:true,sourceShadow:true};
   let videoId='',state=null,settings={...DEFAULT_STYLE,enabled:true,enabledEpoch:0,bilingual:true,visible:true,background:true,language:'auto'},panelOpen=false,changingEnabled=false;
   let host,root,captionHost,captionRoot,lastCaption='',checking=false,starting=false,errorMessage='';
-  let actionEpoch=0,settingsRevision=0,settingsQueue=Promise.resolve();
+  let actionEpoch=0,settingsRevision=0,settingsQueue=Promise.resolve(),settingsNotice='';
   const id=()=>new URL(location.href).searchParams.get('v')||'';
   const ask=async message=>{
     const response=await chrome.runtime.sendMessage({...message,videoId:id()});
@@ -59,7 +59,7 @@
     start.onclick=async event=>{
       if(!event.isTrusted||starting||!settings.enabled)return;
       const epoch=++actionEpoch,startedVideo=id();
-      errorMessage='';starting=true;render();
+      errorMessage='';settingsNotice='';starting=true;render();
       try{
         if(!settings.keyConfigured){await ask({type:'openSettings'});return;}
         if(state?.status==='complete'){await saveSettings({visible:true});return;}
@@ -68,7 +68,7 @@
     };panel.append(start);
     const status=element('div','',{id:'status'});status.append(element('p','',{id:'message',role:'status'}));
     const statusActions=element('div','',{id:'statusActions'});
-    const connect=element('button','首次设置',{id:'connect',class:'link'});connect.onclick=()=>ask({type:'openSettings'}).catch(showError);
+    const connect=element('button','配置密钥',{id:'connect',class:'link'});connect.onclick=()=>ask({type:'openSettings'}).catch(showError);
     const stop=element('button','停止',{id:'stop',class:'link'});stop.onclick=async()=>{try{const result=await ask({type:'cancel'});errorMessage='';root.querySelector('#message').textContent=result.message;}catch(error){showError(error);}};
     statusActions.append(connect,stop);status.append(statusActions,element('progress','',{id:'progress',max:'100',value:'0'}));panel.append(status);
 
@@ -95,6 +95,8 @@
     }moreBody.append(downloads);
     const tools=element('div','',{class:'tools'}),help=element('button','使用教程',{class:'link'});help.onclick=()=>ask({type:'openHelp'}).catch(showError);
     tools.append(help);moreBody.append(tools,element('p','',{id:'notes'}));moreOptions.append(moreBody);panel.append(moreOptions);
+    const settingsFooter=element('div','',{class:'tools',id:'settingsFooter'}),settingsButton=element('button','设置与 API 密钥',{id:'openSettings',class:'link'});
+    settingsButton.onclick=()=>ask({type:'openSettings'}).catch(showError);settingsFooter.append(settingsButton);panel.append(settingsFooter);
     const dialog=element('dialog','',{id:'styleDialog','aria-labelledby':'styleTitle'}),dialogTop=element('div','',{class:'top'});
     dialogTop.append(element('h2','字幕样式',{id:'styleTitle'}));const dialogClose=element('button','×',{class:'close','aria-label':'关闭样式设置'});dialogClose.onclick=()=>dialog.close();dialogTop.append(dialogClose);dialog.append(dialogTop);
     const dialogPreview=element('div','',{id:'dialogPreview',class:'preview','aria-label':'双语样式预览'});dialogPreview.append(element('div','让每句话完整呈现。',{class:'primary'}),element('div','Keep every sentence complete.',{class:'secondary'}));dialog.append(dialogPreview);
@@ -168,12 +170,16 @@
     else if(complete)message=state.metadata?.sampleOnly?`示例已就绪 · 前 ${state.metadata.duration} 秒`:`已完成 · ${state.cues?.length||0} 条字幕`;
     else if(state?.status==='failed'||state?.status==='paused'||state?.status==='cancelled')message=/原文单词|分句编号|句末标点|混入了多个句子|字幕格式|引号或括号|数值|输出上限|完整JSON|有效JSON/.test(state.message||'')?'已保留进度，点击继续翻译。':state.message;
     else if(!settings.keyConfigured)message='首次使用，请先完成一次配置。';
-    root.querySelector('#message').textContent=errorMessage||message;
-    root.querySelector('#status').hidden=!message&&!errorMessage;
-    root.querySelector('#status').classList.toggle('error',Boolean(errorMessage)||state?.status==='failed');
-    root.querySelector('#connect').hidden=settings.keyConfigured;
+    const displayedMessage=errorMessage||settingsNotice||message;
+    const keyError=!settingsNotice&&(state?.errorAction==='openSettings'||/密钥|API Key/i.test(displayedMessage));
+    const showConnect=!settings.keyConfigured||keyError;
+    root.querySelector('#message').textContent=displayedMessage;
+    root.querySelector('#status').hidden=!displayedMessage;
+    root.querySelector('#status').classList.toggle('error',Boolean(errorMessage)||(!settingsNotice&&state?.status==='failed'));
+    root.querySelector('#connect').hidden=!showConnect;
+    root.querySelector('#connect').textContent=settings.keyConfigured?'更换密钥':'配置密钥';
     root.querySelector('#stop').hidden=!settings.enabled||!active;
-    root.querySelector('#statusActions').hidden=!settings.enabled||(settings.keyConfigured&&!active);
+    root.querySelector('#statusActions').hidden=!showConnect&&(!settings.enabled||!active);
     root.querySelector('#progress').hidden=!settings.enabled||!active;root.querySelector('#progress').value=state?.progress||0;
     root.querySelectorAll('[data-download]').forEach(button=>button.disabled=!state?.cues?.length);
     root.querySelector('#notes').textContent='';root.querySelector('#notes').hidden=true;
@@ -203,7 +209,7 @@
     if(checking)return;checking=true;
     try{
       const next=id();if(!/^[A-Za-z0-9_-]{11}$/.test(next)){host?.remove();captionHost?.remove();document.querySelectorAll('.ytzh-caption-active').forEach(player=>player.classList.remove('ytzh-caption-active'));return;}
-      mount();if(next!==videoId){actionEpoch++;starting=false;videoId=next;state=null;lastCaption='';errorMessage='';force=true;}
+      mount();if(next!==videoId){actionEpoch++;starting=false;videoId=next;state=null;lastCaption='';errorMessage='';settingsNotice='';force=true;}
       if(force||!settings.keyConfigured)settings=await ask({type:'settings'});
       const job=await ask({type:'find'});state=job||null;render();captions();
     }catch(error){showError(error);}finally{checking=false;}
@@ -211,10 +217,16 @@
   chrome.runtime.onMessage.addListener((message,sender)=>{
     if(sender.id!==chrome.runtime.id)return;
     if(message.type==='activationChanged')activationChanged(message);
+    if(message.type==='credentialsChanged'){
+      // Only public settings cross into the video page; never the API key.
+      settingsRevision++;settings={...settings,...message.settings};errorMessage='';
+      settingsNotice=settings.keyConfigured?'密钥已更新，回到面板点击“开始翻译”或“继续翻译”。':'密钥已清除，请点击“配置密钥”添加新密钥。';
+      render();
+    }
     if(message.type==='togglePanel'){mount();panelOpen=!panelOpen;render();}
     if(message.type==='jobUpdate'&&message.state?.videoId===id()){
       if(message.state.enabledEpoch!==undefined&&message.state.enabledEpoch!==settings.enabledEpoch)return;
-      state=message.state;render();lastCaption='';captions();
+      state=message.state;settingsNotice='';render();lastCaption='';captions();
     }
   });
   document.addEventListener('yt-navigate-finish',()=>refresh(true));

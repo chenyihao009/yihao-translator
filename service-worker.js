@@ -59,6 +59,10 @@ async function handle(message,sender){
       const activationChanged=(current.enabled!==false)!==(next.enabled!==false);
       if(activationChanged)next.enabledEpoch=(current.enabledEpoch||0)+1;
       await chrome.storage.local.set({settings:next});
+      if('apiKey'in input&&current.apiKey!==next.apiKey){
+        await Promise.allSettled((await chrome.tabs.query({url:'https://www.youtube.com/*'})).map(tab=>chrome.tabs.sendMessage(tab.id,
+          {type:'credentialsChanged',settings:publicSettings(next)})));
+      }
       if(activationChanged){
         await store.set('translation-control',{enabled:next.enabled!==false,epoch:next.enabledEpoch});
         if(!next.enabled&&(await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})).length){

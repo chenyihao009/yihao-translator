@@ -27,7 +27,11 @@ async function api(system, data, key, cacheKey, run, {phase,thinking=false,maxTo
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(300000)
   });
-  if (!response.ok) throw failure('API_CONNECTION',response.status===401?'密钥不可用，请到设置页检查或更换密钥。':response.status===402?'账户余额不足，请充值后继续。':response.status===429?'翻译服务繁忙，请稍后继续。':'暂时无法连接翻译服务，已保留进度，请稍后继续。');
+  if (!response.ok) {
+    const error=failure('API_CONNECTION',response.status===401?'密钥已失效或被删除，请点击下方“更换密钥”。':response.status===402?'账户余额不足，请充值后继续。':response.status===429?'翻译服务繁忙，请稍后继续。':'暂时无法连接翻译服务，已保留进度，请稍后继续。');
+    if(response.status===401)error.action='openSettings';
+    throw error;
+  }
   const result = await response.json();
   const choice=result?.choices?.[0],reason=choice?.finish_reason;
   if(reason!=='stop'){
@@ -157,7 +161,7 @@ function reviewQuality(state){
 async function processJob({jobId, raw, metadata, key},run) {
   const saved=await store.get(jobId),previous=saved?.ruleVersion===RULE_VERSION?saved:null;
   const state = {...previous, jobId, videoId:metadata.id, metadata, ruleVersion:RULE_VERSION,enabledEpoch:run.enabledEpoch,
-    status:'analyzing', progress:2, message:'正在阅读全文，建立专业术语与翻译方案。', cues:previous?.cues || []};
+    status:'analyzing', progress:2, message:'正在阅读全文，建立专业术语与翻译方案。',errorAction:'', cues:previous?.cues || []};
   const samePolicy=previous?.requestPolicy===REQUEST_POLICY;
   state.requestPolicy=REQUEST_POLICY;
   state.batchWordLimit=samePolicy?Math.max(MIN_WORD_LIMIT,Math.min(DEFAULT_WORD_LIMIT,previous.batchWordLimit||DEFAULT_WORD_LIMIT)):DEFAULT_WORD_LIMIT;
@@ -226,7 +230,7 @@ async function processJob({jobId, raw, metadata, key},run) {
   } catch(error) {
     const control=await store.translationControl();
     if(error.message===STOPPED||run.cancelled||!control.enabled||control.epoch!==run.enabledEpoch)await notify({status:'cancelled',message:state.pendingDraft?'已停止，初译已缓存。开启后点击继续将先审校此批。':'已停止，已完成的内容已缓存。开启后可点击继续翻译。'});
-    else await notify({status:'failed',message:['API_CONNECTION','NO_TRANSLATION'].includes(error.code)?error.message:'暂时未能完成翻译，已保留进度，请稍后继续。',diagnostic:error.message});
+    else await notify({status:'failed',message:['API_CONNECTION','NO_TRANSLATION'].includes(error.code)?error.message:'暂时未能完成翻译，已保留进度，请稍后继续。',diagnostic:error.message,errorAction:error.action||''});
   }
   finally {running.delete(jobId);}
 }
