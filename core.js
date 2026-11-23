@@ -1,4 +1,5 @@
 import {validateNumbers} from './numbers.js';
+import {cleanTranslation} from './translation-text.js';
 export {wordsFromJson3} from './caption-source.js';
 export const RULE_VERSION = 'sentence-v2.4';
 export const CONFIRMED = {'Keyframe Assistant': '关键帧助手', 'Easy Ease': '缓动', opacity: '不透明度',
@@ -24,7 +25,7 @@ export function parseTimedText(text){
   return {raw:{events}};
 }
 function normalizeSentenceEnd(value){
-  const text=value.trim();
+  const text=cleanTranslation(value);
   if(/\.{2,}[”」』）)\]】"’']*$/.test(text))return text;
   return text.replace(/([.!?])([”」』）)\]】"’']*)$/,(_,mark,closing)=>({'.':'。','!':'！','?':'？'}[mark])+closing);
 }

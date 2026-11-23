@@ -9,7 +9,7 @@ if(manifest.version!==pkg.version)throw new Error('Version mismatch');
 for(const name of (await fs.readdir(root)).filter(name=>name.endsWith('.js'))){
   execFileSync(process.execPath,['--check',path.join(root,name)],{stdio:'pipe'});
 }
-const required=[manifest.background.service_worker,manifest.options_page,'offscreen.html','offscreen.js','worker.js','review.js','recovery.js','help.html','help.js','sentence-prompt.txt','subtitle-rules.txt','review-prompt.txt',
+const required=[manifest.background.service_worker,manifest.options_page,'offscreen.html','offscreen.js','worker.js','review.js','recovery.js','translation-text.js','help.html','help.js','sentence-prompt.txt','subtitle-rules.txt','review-prompt.txt',
   ...manifest.content_scripts.flatMap(script=>script.js)];
 for(const name of required)await fs.access(path.join(root,name));
 // DeepSeek JSON mode rejects prompts that do not explicitly mention JSON.

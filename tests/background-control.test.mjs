@@ -4,11 +4,13 @@ import {readFile} from 'node:fs/promises';
 import {webcrypto} from 'node:crypto';
 import vm from 'node:vm';
 import * as core from '../core.js';
+import * as translationText from '../translation-text.js';
 
 // Exercise the registered runtime listener with isolated Chrome/storage mocks.
 // The placeholder credential exists only in this test; no real key or API is used.
 const backgroundUrl = new URL('../service-worker.js', import.meta.url);
 const backgroundSource = (await readFile(backgroundUrl, 'utf8'))
+  .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/translation-text\.js['"];?/m,'const {$1}=__deps.translationText;')
   .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/source\.js['"];?/m, 'const {$1} = __deps.source;')
   .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/core\.js['"];?/m, 'const {$1} = __deps.core;')
   .replace(/^import\s*\*\s*as\s+store\s+from\s*['"]\.\/store\.js['"];?/m, 'const store = __deps.store;');
@@ -78,36 +80,18 @@ function harness({offscreenExists = true} = {}) {
       finish:(raw = {events:[{tStartMs:0, dDurationMs:1000, segs:[{utf8:'A complete sentence.'}]}]}) =>
         resolve({metadata:{id, title:'Synthetic control test', duration:2}, raw:copy(raw)})}))
   };
-  vm.runInNewContext(backgroundSource, {__deps:{source, core, store}, chrome, URL, TextEncoder, crypto:webcrypto}, {filename:backgroundUrl.pathname});
+  vm.runInNewContext(backgroundSource, {__deps:{translationText,source, core, store}, chrome, URL, TextEncoder, crypto:webcrypto}, {filename:backgroundUrl.pathname});
   assert.equal(typeof listener, 'function');
   const sender = {id:chrome.runtime.id, url:tabs[0].url, tab:copy(tabs[0])};
   const request = message => new Promise(resolve => {
     assert.equal(listener(copy(message), copy(sender), response => resolve(copy(response))), true);
   });
   const save = settings => request({type:'saveSettings', settings});
-  const saveInternal = settings => new Promise(resolve => listener({type:'saveSettings',settings},
-    {id:chrome.runtime.id,url:chrome.runtime.getURL('settings.html')},response=>resolve(copy(response))));
   return {records, storeWrites, settingsWrites, tabMessages, runtimeMessages, acquisitions, queries, accessLevels, createdOffscreens,
-    request, save, saveInternal, config:() => copy(config), maxWriting:() => maxWriting,
+    request, save, config:() => copy(config), maxWriting:() => maxWriting,
     acquisition:(index = 0) => until(() => acquisitions[index], `pending caption acquisition ${index + 1}`),
     starts:() => runtimeMessages.filter(message => message.type === 'start')};
 }
-
-test('replacing and clearing credentials notify video tabs without exposing keys or starting jobs', async () => {
-  const h=harness();
-  const replacement='sk-synthetic-replacement';
-  assert.equal((await h.saveInternal({apiKey:replacement})).ok,true);
-  assert.equal((await h.saveInternal({apiKey:''})).ok,true);
-  for(const id of [1,2,3]){
-    const notices=h.tabMessages.filter(item=>item.tabId===id).map(item=>item.message);
-    assert.deepEqual(notices.map(item=>[item.type,item.settings.keyConfigured]),[['credentialsChanged',true],['credentialsChanged',false]]);
-    assert(notices.every(item=>!('apiKey'in item.settings)));
-  }
-  assert.equal(h.tabMessages.length,6);
-  assert(!JSON.stringify(h.tabMessages).includes(replacement));
-  assert.equal(h.starts().length,0);
-  assert.equal((await h.save({apiKey:replacement})).ok,false,'The video page must never write credentials');
-});
 
 test('disable while captions are pending prevents dispatching a translation start', {timeout:2000}, async () => {
   const h = harness({offscreenExists:false});

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import * as core from '../core.js';
+import * as translationText from '../translation-text.js';
 import * as review from '../review.js';
 import * as recovery from '../recovery.js';
 
@@ -10,6 +11,7 @@ import * as recovery from '../recovery.js';
 // responses are mocked, so these tests never require credentials or networking.
 const workerUrl=new URL('../worker.js',import.meta.url);
 const source=(await readFile(workerUrl,'utf8'))
+  .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/translation-text\.js['"];?/m,'const {$1}=__deps.translationText;')
   .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/core\.js['"];?/m,'const {$1}=__deps.core;')
   .replace(/^import\s*\{([^}]+)\}\s*from\s*['\"]\.\/review\.js['\"];?/m, 'const {$1} = __deps.review;')
   .replace(/^import\s*\*\s*as\s+store\s+from\s*['"]\.\/store\.js['"];?/m,'const store=__deps.store;')
@@ -41,7 +43,7 @@ function harness(wordCount=4,seed=[]){
       }};
     requests.push(request);return pending;
   };
-  vm.runInNewContext(source,{__deps:{core,review,recovery,store},self,fetch,URL,AbortSignal,AbortController},{filename:workerUrl.pathname});
+  vm.runInNewContext(source,{__deps:{translationText,core,review,recovery,store},self,fetch,URL,AbortSignal,AbortController},{filename:workerUrl.pathname});
   function send(message){try{self.onmessage({data:copy(message)})?.catch?.(error=>errors.push(error));}catch(error){errors.push(error);}}
   function start(){
     runStart=messages.length;

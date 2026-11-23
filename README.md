@@ -1,4 +1,4 @@
-# [⬇ 下载 YIHAO 翻译器（ZIP）](https://github.com/chenyihao009/yihao-translator/archive/refs/heads/main.zip)
+# [⬇ 下载 YIHAO 翻译器（ZIP）](https://github.com/chenyihao009/yihao-translator-/archive/refs/heads/main.zip)
 
 YouTube 整句双语字幕。下载解压后即可加载，无需编译。
 
@@ -24,12 +24,10 @@ YouTube 整句双语字幕。下载解压后即可加载，无需编译。
 
 ## ④ 回到视频，开始翻译
 
-随时可从翻译面板底部的 **设置与 API 密钥** 添加或更换密钥。密钥被删除或失效时，报错下方会显示 **更换密钥**；保存新密钥后回到面板点击开始或继续翻译，无需先刷新视频。
-
 回到视频点击 **开始翻译**，等待预读、翻译和自动审校（均按 API 用量计费）。暂时不用时，关闭标题旁的 **启用翻译**；字号和背景在“字幕样式”里调整。
 
 ![YIHAO翻译器面板：开始翻译、启用翻译总开关与字幕样式](docs/assets/main-panel.png)
 
 测试版：自动获取字幕仍在验证，失败时可[导入原字幕](docs/INSTALL.md#自动获取失败时导入对应字幕)；无字幕视频暂不支持。
 
-[常见问题](docs/FAQ.md) · [更新方法](docs/UPDATE.md) · [隐私说明](docs/PRIVACY.md) · [许可状态](NOTICE.md)
+[更新日志](RELEASE_NOTES.md) · [常见问题](docs/FAQ.md) · [更新方法](docs/UPDATE.md) · [隐私说明](docs/PRIVACY.md) · [许可状态](NOTICE.md)

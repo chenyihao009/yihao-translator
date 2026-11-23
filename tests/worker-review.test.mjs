@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import * as core from '../core.js';
+import * as translationText from '../translation-text.js';
 import * as review from '../review.js';
 import * as recovery from '../recovery.js';
 
@@ -10,6 +11,7 @@ import * as recovery from '../recovery.js';
 // storage and manually resolved API responses. No key or network is used.
 const workerUrl=new URL('../worker.js',import.meta.url);
 const source=(await readFile(workerUrl,'utf8'))
+  .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/translation-text\.js['"];?/m,'const {$1}=__deps.translationText;')
   .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/core\.js['"];?/m,'const {$1}=__deps.core;')
   .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/review\.js['"];?/m,'const {$1}=__deps.review;')
   .replace(/^import\s*\*\s*as\s+store\s+from\s*['"]\.\/store\.js['"];?/m,'const store=__deps.store;')
@@ -42,7 +44,7 @@ function harness(text='alpha alpha'){
       }};
     requests.push(request);return pending;
   };
-  vm.runInNewContext(source,{__deps:{core,review,recovery,store},self,fetch,URL,AbortSignal,AbortController},{filename:workerUrl.pathname});
+  vm.runInNewContext(source,{__deps:{translationText,core,review,recovery,store},self,fetch,URL,AbortSignal,AbortController},{filename:workerUrl.pathname});
   const send=message=>{try{self.onmessage({data:copy(message)})?.catch?.(error=>errors.push(error));}catch(error){errors.push(error);}};
   function start(){
     runStart=messages.length;
@@ -100,9 +102,10 @@ test('malformed grouped fallback uses cached short plain translations and still 
   const h=harness(Array(50).fill('alpha').join(' '));h.start();(await h.request(0)).finish(PLAN);
   (await h.request(1)).finish({segments:[]});(await h.request(2)).finish({segments:[]});(await h.request(3)).finish({translations:[]});
   const single=await h.request(4);assert.equal(single.body.response_format,undefined);assert.equal(single.data.source.split(' ').length,36);
-  single.finish(null,{content:'这是第一部分的译文。'});
+  single.finish(null,{content:JSON.stringify({consumed_through:36,segments:[{first_word_id:1,last_word_id:36,en:'alpha',zh:'这是第一部分的译文。',notes:[]}]})});
   const next=await h.request(5);assert.equal(next.data.source.split(' ').length,14);next.finish(null,{content:'这是剩余部分的译文。'});
-  (await h.request(6)).finish(keep);const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues.length,2);assert.equal(state.consumed,50);await h.settle();
+  (await h.request(6)).finish(keep);const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues.length,2);assert.equal(state.consumed,50);
+  assert.equal(state.cues[0].zh,'这是第一部分的译文。');assert(!JSON.stringify(state.cues.map(c=>c.zh)).includes('consumed_through'));await h.settle();
 });
 
 test('stopping the grouped fallback prevents paid individual fallbacks and preserves its mode',async()=>{

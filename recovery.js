@@ -1,10 +1,12 @@
 import {validateSegments,normalized} from './core.js';
 import {validateNumbers} from './numbers.js';
+import {cleanTranslation} from './translation-text.js';
 
 function structural(message){const error=new Error(message);error.code='SUBTITLE_STRUCTURE';return error;}
 function text(value){return typeof value==='string'?value.replace(/\r?\n/g,' ').replace(/\s+/g,' ').trim():'';}
 function endSentence(value){
-  let result=text(value).replace(/-->/g,'→');
+  let result;
+  try{result=text(cleanTranslation(value)).replace(/-->/g,'→');}catch{throw structural('片段需要重新生成中文译文。');}
   if(!result)return '';
   result=result.replace(/([.!?])([”」』）)\]】"’']*)$/,(_,mark,close)=>({'.':'。','!':'！','?':'？'}[mark])+close);
   if(!/[。？！…][”」』）)\]】"’']*$/.test(result))result=result.replace(/[，,；;：:—-]+$/,'')+'。';

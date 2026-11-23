@@ -1,6 +1,8 @@
 import {tabMetadata,acquire} from './source.js';
 import {RULE_VERSION,srt,parseTimedText} from './core.js';
 import * as store from './store.js';
+import {repairCachedJob} from './translation-text.js';
+async function readJob(id){const saved=await store.get(id),job=repairCachedJob(saved);if(job!==saved)await store.set(id,job);return job;}
 const ready=(async()=>{
   await chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
   const config=(await chrome.storage.local.get('settings')).settings||{};
@@ -59,10 +61,6 @@ async function handle(message,sender){
       const activationChanged=(current.enabled!==false)!==(next.enabled!==false);
       if(activationChanged)next.enabledEpoch=(current.enabledEpoch||0)+1;
       await chrome.storage.local.set({settings:next});
-      if('apiKey'in input&&current.apiKey!==next.apiKey){
-        await Promise.allSettled((await chrome.tabs.query({url:'https://www.youtube.com/*'})).map(tab=>chrome.tabs.sendMessage(tab.id,
-          {type:'credentialsChanged',settings:publicSettings(next)})));
-      }
       if(activationChanged){
         await store.set('translation-control',{enabled:next.enabled!==false,epoch:next.enabledEpoch});
         if(!next.enabled&&(await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})).length){
@@ -87,7 +85,7 @@ async function handle(message,sender){
   const language=config.language||'auto',baseId=jobKey(videoId,language);
   let jobId=await store.get(baseId+':active')||baseId;
   if(message.type==='find'){
-    const job=await store.get(jobId);
+    const job=await readJob(jobId);
     if(job&&['queued','analyzing','translating','reviewing'].includes(job.status)&&!(await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})).length){
       job.status='paused';job.message='上次浏览器处理已中断，点击继续可复用缓存。';await store.set(jobId,job);
     }
@@ -97,7 +95,7 @@ async function handle(message,sender){
   if(message.type==='start'||message.type==='import'||message.type==='importText'){
     const epoch=config.enabledEpoch||0;await assertEnabled(epoch);
     if(!config.apiKey)throw new Error('请先在扩展设置页配置DeepSeek密钥。');
-    let existing=await store.get(jobId);if(message.type==='start'&&existing?.status==='complete')return existing;
+    let existing=await readJob(jobId);if(message.type==='start'&&existing?.status==='complete')return existing;
     let source;
     if(message.type==='importText'){
       if(typeof message.text!=='string'||message.text.length>20e6)throw new Error('字幕文件过大或无效。');
@@ -119,7 +117,7 @@ async function handle(message,sender){
     return transition(async()=>{
       await assertEnabled(epoch);
       await store.set(baseId+':active',jobId);
-      existing=await store.get(jobId);if(existing?.status==='complete')return existing;
+      existing=await readJob(jobId);if(existing?.status==='complete')return existing;
       const initial=existing||{jobId,videoId,metadata:source.metadata,cues:[],status:'queued',progress:0,
         message:sourceChanged?'字幕来源已变化，正在准备新的翻译任务。':'正在准备整句翻译。'};
       await store.set(jobId+':sourceData',{raw:source.raw,metadata:source.metadata});
@@ -133,7 +131,7 @@ async function handle(message,sender){
     return {message:'当前API请求完成后停止，保留缓存。'};
   }
   if(message.type==='download'){
-    const job=await store.get(jobId);if(!job?.cues?.length)throw new Error('字幕尚未生成。');
+    const job=await readJob(jobId);if(!job?.cues?.length)throw new Error('字幕尚未生成。');
     await chrome.downloads.download({url:`data:application/x-subrip;charset=utf-8,${encodeURIComponent(srt(job.cues,message.bilingual))}`,filename:`${videoId}.${message.bilingual?'bilingual':'zh-CN'}.srt`,saveAs:true});return true;
   }
   throw new Error('不支持的操作。');

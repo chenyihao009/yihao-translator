@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import * as core from '../core.js';
+import * as translationText from '../translation-text.js';
 import * as review from '../review.js';
 import * as recovery from '../recovery.js';
 
@@ -10,6 +11,7 @@ import * as recovery from '../recovery.js';
 // real credentials, network access or IndexedDB are used by the worker.
 const workerUrl = new URL('../worker.js', import.meta.url);
 const workerSource = (await readFile(workerUrl, 'utf8'))
+  .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/translation-text\.js['"];?/m,'const {$1}=__deps.translationText;')
   .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/core\.js['"];?/m, 'const {$1} = __deps.core;')
   .replace(/^import\s*\{([^}]+)\}\s*from\s*['\"]\.\/review\.js['\"];?/m, 'const {$1} = __deps.review;')
   .replace(/^import\s*\*\s*as\s+store\s+from\s*['"]\.\/store\.js['"];?/m, 'const store = __deps.store;')
@@ -47,7 +49,6 @@ function harness(wordCount = 2) {
     const promise = new Promise(complete => { resolve = complete; });
     const request = {
       data:JSON.parse(options.body), signal:options.signal,
-      fail(status) { request.finished=true;resolve({ok:false,status}); },
       finish(output) {
         assert.equal(request.finished, undefined, 'A mocked response was completed twice');
         request.finished = true;
@@ -57,7 +58,7 @@ function harness(wordCount = 2) {
     requests.push(request);
     return promise;
   };
-  vm.runInNewContext(workerSource, {__deps:{core, review, recovery, store}, self, fetch, URL, AbortSignal, AbortController}, {filename:workerUrl.pathname});
+  vm.runInNewContext(workerSource, {__deps:{translationText,core, review, recovery, store}, self, fetch, URL, AbortSignal, AbortController}, {filename:workerUrl.pathname});
   function send(message) {
     try {
       const pending = self.onmessage({data:copy(message)});
@@ -92,26 +93,6 @@ function translated(first, last) {
   return {consumed_through:last, segments:[{first_word_id:first, last_word_id:last,
     en:Array(last - first + 1).fill('alpha').join(' ') + '.', zh:'这是完整的测试句子。'}]};
 }
-
-test('revoked credentials offer settings and a fresh explicit retry clears the recovery action', async () => {
-  const h=harness();h.start('revoked');
-  (await h.request(0)).fail(401);
-  const failed=await h.terminal();
-  assert.equal(failed.status,'failed');assert.equal(failed.errorAction,'openSettings');
-  assert.match(failed.message,/更换密钥/);
-  await h.settle();h.start('new-key');
-  const analysis=await h.request(1);
-  assert.equal(h.records.get(jobId).errorAction,'');
-  analysis.finish(plan);(await h.request(2)).finish(translated(1,2));
-  assert.equal((await h.terminal()).status,'complete');await h.settle();
-});
-
-test('balance and rate-limit failures do not incorrectly request replacing credentials', async () => {
-  for(const status of [402,429,500]){
-    const h=harness();h.start('http-'+status);(await h.request(0)).fail(status);
-    const failed=await h.terminal();assert.equal(failed.status,'failed');assert.equal(failed.errorAction,'');await h.settle();
-  }
-});
 
 test('disable during analysis caches its response without starting translation', async () => {
   const h = harness();
