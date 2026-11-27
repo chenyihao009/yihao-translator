@@ -92,10 +92,11 @@ async function handle(message,sender){
     return job||null;
   }
   if(message.type==='inspect')return tabMetadata(sender.tab.id);
-  if(message.type==='start'||message.type==='import'||message.type==='importText'){
+  if(message.type==='start'||message.type==='optimize'||message.type==='import'||message.type==='importText'){
     const epoch=config.enabledEpoch||0;await assertEnabled(epoch);
     if(!config.apiKey)throw new Error('请先在扩展设置页配置DeepSeek密钥。');
     let existing=await readJob(jobId);if(message.type==='start'&&existing?.status==='complete')return existing;
+    if(message.type==='optimize'&&existing?.status!=='complete')throw new Error('请先等待本视频翻译完成。');
     let source;
     if(message.type==='importText'){
       if(typeof message.text!=='string'||message.text.length>20e6)throw new Error('字幕文件过大或无效。');
@@ -117,12 +118,12 @@ async function handle(message,sender){
     return transition(async()=>{
       await assertEnabled(epoch);
       await store.set(baseId+':active',jobId);
-      existing=await readJob(jobId);if(existing?.status==='complete')return existing;
+      existing=await readJob(jobId);if(existing?.status==='complete'&&message.type!=='optimize')return existing;
       const initial=existing||{jobId,videoId,metadata:source.metadata,cues:[],status:'queued',progress:0,
         message:sourceChanged?'字幕来源已变化，正在准备新的翻译任务。':'正在准备整句翻译。'};
       await store.set(jobId+':sourceData',{raw:source.raw,metadata:source.metadata});
       await offscreen();
-      const response=await chrome.runtime.sendMessage({target:'offscreen',type:'start',jobId,...source,key:config.apiKey,enabledEpoch:epoch});
+      const response=await chrome.runtime.sendMessage({target:'offscreen',type:'start',jobId,...source,key:config.apiKey,enabledEpoch:epoch,optimize:message.type==='optimize'});
       if(!response?.ok)throw new Error(response?.error||'未能启动浏览器翻译线程。');return initial;
     });
   }

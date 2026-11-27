@@ -46,11 +46,11 @@ function harness(text='alpha alpha'){
   };
   vm.runInNewContext(source,{__deps:{translationText,core,review,recovery,store},self,fetch,URL,AbortSignal,AbortController},{filename:workerUrl.pathname});
   const send=message=>{try{self.onmessage({data:copy(message)})?.catch?.(error=>errors.push(error));}catch(error){errors.push(error);}};
-  function start(){
+  function start(optimize=false){
     runStart=messages.length;
     send({type:'start',requestId:'start-'+runStart,enabledEpoch:control.epoch,jobId:JOB,
       raw:{events:[{tStartMs:0,dDurationMs:text.split(' ').length*1000,segs:[{utf8:text}]}]},
-      metadata:{id:'reviewVid01',duration:text.split(' ').length+1,title:'Synthetic subtitle review'},key:'test-placeholder'});
+      metadata:{id:'reviewVid01',duration:text.split(' ').length+1,title:'Synthetic subtitle review'},key:'test-placeholder',optimize});
   }
   const request=index=>until(()=>requests[index],'request '+index);
   const terminal=()=>until(()=>messages.slice(runStart).findLast(item=>item.type==='progress'&&['failed','complete','cancelled'].includes(item.state.status))?.state,'terminal state');
@@ -72,6 +72,42 @@ async function reachReview(h,zh){
   return h.request(2);
 }
 const keep={action:'keep',notes:[]};
+
+const joinedSource='fortunately the blender devs got us covered before we start this tutorial though let us congratulate the artist';
+const joinedChinese='幸运的是，Blender的开发者们已经为我们解决了这个问题。不过在开始本教程之前，让我们先祝贺这位艺术家。';
+function splitJoined(input){
+  const words=input.words;
+  return {action:'revise',consumed_through:words.at(-1).id,notes:[],segments:[
+    {first_word_id:words[0].id,last_word_id:words[7].id,en:words.slice(0,8).map(w=>w.text).join(' '),zh:'幸运的是，Blender开发者已经解决了这个问题。',notes:[]},
+    {first_word_id:words[8].id,last_word_id:words.at(-1).id,en:words.slice(8).map(w=>w.text).join(' '),zh:'不过在开始本教程之前，让我们先祝贺这位艺术家。',notes:[]}]};
+}
+test('joined sentences flagged for review can split at an actual word boundary without guessed timestamps',async()=>{
+  const h=harness(joinedSource),check=await reachReview(h,joinedChinese);
+  assert.equal(check.data.readability_issues.length,1);check.finish(splitJoined(check.data));
+  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues.length,2);
+  assert.equal(state.cues[0].last_word_id,8);assert.equal(state.cues[1].first_word_id,9);
+  assert.equal(state.cues[0].end_ms,state.cues[1].start_ms);assert.equal(h.requests.length,3);await h.settle();
+});
+test('keep on joined sentences gets only one targeted resegmentation then publishes improved cues',async()=>{
+  const h=harness(joinedSource);(await reachReview(h,joinedChinese)).finish(keep);
+  const targeted=await h.request(3);assert.equal(targeted.data.task,'subtitle_resegment');targeted.finish(splitJoined(targeted.data));
+  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues.length,2);assert.equal(h.requests.length,4);await h.settle();
+});
+test('failed resegmentation keeps playable translation without repeated repair requests',async()=>{
+  const h=harness(joinedSource);(await reachReview(h,joinedChinese)).finish(keep);
+  (await h.request(3)).finish(null,{status:503});
+  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues.length,1);assert.equal(state.cues[0].zh,joinedChinese);assert.equal(h.requests.length,4);await h.settle();
+});
+test('explicit optimization processes cached joined captions without analyzing or translating again',async()=>{
+  const h=harness(joinedSource),count=joinedSource.split(' ').length;
+  h.records.set(JOB,{ruleVersion:core.RULE_VERSION,consumed:count,status:'complete',plan:PLAN,cues:[{id:1,first_word_id:1,last_word_id:count,start_ms:0,end_ms:count*1000,source:joinedSource,zh:joinedChinese,notes:[]}]});
+  h.start(true);const check=await h.request(0);assert.equal(check.data.task,'subtitle_review');check.finish(splitJoined(check.data));
+  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues.length,2);assert.equal(state.consumed,count);assert.equal(h.requests.length,1);await h.settle();
+});
+test('disable during review prevents the targeted resegmentation request',async()=>{
+  const h=harness(joinedSource),check=await reachReview(h,joinedChinese);await h.disable();check.finish(keep);
+  assert.equal((await h.terminal()).status,'cancelled');assert.equal(h.requests.length,3);await h.settle();
+});
 
 test('rewritten model English no longer stops a usable translation or charges for a repair',async()=>{
   const h=harness('Do not delete the keyframe');h.start();(await h.request(0)).finish(PLAN);

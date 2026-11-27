@@ -1,7 +1,7 @@
 import {CONFIRMED, validateSegments} from './core.js';
 import {recoverSegments} from './recovery.js';
 
-export const REVIEW_VERSION = 'review-v2';
+export const REVIEW_VERSION = 'review-v3';
 
 const unique = values => [...new Set(values)];
 const overlaps = (left, right) => left.first_word_id <= right.last_word_id && right.first_word_id <= left.last_word_id;

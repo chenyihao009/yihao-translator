@@ -29,7 +29,7 @@ function normalizeSentenceEnd(value){
   if(/\.{2,}[”」』）)\]】"’']*$/.test(text))return text;
   return text.replace(/([.!?])([”」』）)\]】"’']*)$/,(_,mark,closing)=>({'.':'。','!':'！','?':'？'}[mark])+closing);
 }
-function sentenceCount(text){
+export function sentenceCount(text){
   const pairs={'“':'”','「':'」','『':'』','（':'）','(':')','【':'】','[':']','"':'"'},stack=[];
   const chars=Array.from(text);let count=0,punctuation=false;
   for(let i=0;i<chars.length;i++){

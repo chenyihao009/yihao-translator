@@ -3,7 +3,7 @@
   "name": "YIHAO 翻译器 · YouTube 双语字幕",
   "short_name": "YIHAO 翻译器",
   "author": "YIHAO",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "让每句话完整呈现。为YouTube提供全文预读、专业术语分析、AI译后审校、整句双语字幕、样式调整及SRT下载。",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "unlimitedStorage", "scripting", "offscreen", "downloads"],

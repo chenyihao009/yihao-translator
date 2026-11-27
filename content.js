@@ -94,7 +94,13 @@
       const button=element('button',label,{'data-download':'true'});button.onclick=()=>ask({type:'download',bilingual}).catch(showError);downloads.append(button);
     }moreBody.append(downloads);
     const tools=element('div','',{class:'tools'}),help=element('button','使用教程',{class:'link'});help.onclick=()=>ask({type:'openHelp'}).catch(showError);
-    tools.append(help);moreBody.append(tools,element('p','',{id:'notes'}));moreOptions.append(moreBody);panel.append(moreOptions);
+    const optimize=element('button','优化已有字幕断句',{id:'optimize',class:'link'});
+    optimize.onclick=async()=>{
+      if(!confirm('将只优化本视频中多句粘连或偏长的字幕，按需调用模型，每个片段最多2次。会产生API费用，金额取决于字幕长度，当前无法预估。是否继续？'))return;
+      optimize.disabled=true;
+      try{await ask({type:'optimize'});}catch(error){showError(error);}finally{render();}
+    };
+    tools.append(help,optimize);moreBody.append(tools,element('p','',{id:'notes'}));moreOptions.append(moreBody);panel.append(moreOptions);
     const dialog=element('dialog','',{id:'styleDialog','aria-labelledby':'styleTitle'}),dialogTop=element('div','',{class:'top'});
     dialogTop.append(element('h2','字幕样式',{id:'styleTitle'}));const dialogClose=element('button','×',{class:'close','aria-label':'关闭样式设置'});dialogClose.onclick=()=>dialog.close();dialogTop.append(dialogClose);dialog.append(dialogTop);
     const dialogPreview=element('div','',{id:'dialogPreview',class:'preview','aria-label':'双语样式预览'});dialogPreview.append(element('div','让每句话完整呈现。',{class:'primary'}),element('div','Keep every sentence complete.',{class:'secondary'}));dialog.append(dialogPreview);
@@ -160,6 +166,7 @@
     const resumable=state?.cues?.length||state?.plan||['paused','cancelled'].includes(state?.status);
     root.querySelector('#start').textContent=!settings.enabled?'翻译已关闭':starting?'正在准备…':stopping?'正在停止…':active?(state.status==='reviewing'?'正在审校…':'正在翻译…'):complete?(settings.visible?'字幕已就绪':'显示字幕'):resumable?'继续翻译':'开始翻译';
     root.querySelector('#start').disabled=!settings.enabled||starting||active||(complete&&settings.visible);
+    root.querySelector('#optimize').disabled=!settings.enabled||!complete||active;
     let message='';
     if(!settings.enabled)message=active?'已关闭，当前请求完成后停止。':'已关闭，开启后可继续使用。';
     else if(stopping)message='上一请求仍在结束，请稍后点击继续。';

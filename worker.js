@@ -1,6 +1,6 @@
 import {wordsFromJson3, CONFIRMED, RULE_VERSION} from './core.js';
 import {REVIEW_VERSION, buildReviewInput, applyReview} from './review.js';
-import {recoverSegments, makeFallbackChunks, recoverFixedTranslations} from './recovery.js';
+import {recoverSegments, makeFallbackChunks, recoverFixedTranslations,readabilityIssues} from './recovery.js';
 import * as store from './store.js';
 import {cleanTranslation,repairCachedJob} from './translation-text.js';
 const running = new Map();
@@ -136,6 +136,7 @@ async function reviewedBatch(state,draft,words,prompt,key,run,notify){
   try{input=buildReviewInput({draft,words,plan:state.plan,previousCues:state.cues.slice(-2),followingWords:words.slice(draft.consumed,draft.consumed+40)});}
   catch{return unreviewedDraft(draft);}
   const identity=JSON.stringify({version:REVIEW_VERSION,input});
+  input.readability_issues=readabilityIssues(draft.cues);
   await notify({status:'reviewing',message:`正在检查句意、术语与数字：${draft.cues.length} 条字幕。`});
   while(true){
     await assertRunning(run);
@@ -147,8 +148,21 @@ async function reviewedBatch(state,draft,words,prompt,key,run,notify){
       if(error.message===STOPPED)throw error;
       return unreviewedDraft(draft);
     }
-    try{return applyReview(output,draft,words);}
-    catch(error){if(error.code==='INVALID_REVIEW')return unreviewedDraft(draft);throw error;}
+    let checked;
+    try{checked=applyReview(output,draft,words);}
+    catch(error){if(error.code==='INVALID_REVIEW')checked=unreviewedDraft(draft);else throw error;}
+    if(!readabilityIssues(checked.cues).length)return checked;
+    // One bounded semantic resegmentation, never a punctuation-only split or
+    // proportional timing guess. A failure retains playable translated cues.
+    await assertRunning(run);
+    try{
+      const revised=await api(prompt,{...input,task:'subtitle_resegment',
+        instruction:'请返回action=revise及本批全部segments。重点拆开多个句子，压缩冗长译文；每条只含一句话或完整独立分句。必须找到原词实际边界并填写连续词ID，不可只在中文中插入换行。不能将下句开头粘到上句，不删原文信息。'},
+        key,requestKey(state.jobId,suffix+':resegment'),run,{phase:'resegment',identity});
+      const candidate=applyReview(revised,draft,words);
+      if(candidate.review.changed&&readabilityIssues(candidate.cues).length<readabilityIssues(checked.cues).length)return candidate;
+    }catch(error){if(error.message===STOPPED)throw error;}
+    return checked;
   }
 }
 function reviewQuality(state){
@@ -156,7 +170,7 @@ function reviewQuality(state){
   return {batches:history.length,passed:history.filter(item=>item.status==='passed').length,
     changed:history.filter(item=>item.changed).length,needsCheck:history.filter(item=>item.status==='needs_check').length};
 }
-async function processJob({jobId, raw, metadata, key},run) {
+async function processJob({jobId, raw, metadata, key,optimize=false},run) {
   const saved=repairCachedJob(await store.get(jobId)),previous=saved?.ruleVersion===RULE_VERSION?saved:null;
   const state = {...previous, jobId, videoId:metadata.id, metadata, ruleVersion:RULE_VERSION,enabledEpoch:run.enabledEpoch,
     status:'analyzing', progress:2, message:'正在阅读全文，建立专业术语与翻译方案。', cues:previous?.cues || []};
@@ -175,6 +189,19 @@ async function processJob({jobId, raw, metadata, key},run) {
     await assertRunning(run);
     const [translationPrompt,reviewPrompt,rules]=await Promise.all(['sentence-prompt.txt','review-prompt.txt','subtitle-rules.txt'].map(async name=>(await fetch(new URL(name,import.meta.url))).text()));
     const prompt=translationPrompt+'\n\n'+rules,reviewSystem=reviewPrompt+'\n\n'+rules;
+    if(optimize){
+      const originals=[...state.cues];let offset=0;
+      for(let i=0;i<originals.length;i++){
+        await assertRunning(run);
+        const cue=originals[i];if(!readabilityIssues([cue]).length)continue;
+        const draft={cues:[cue],consumed:cue.last_word_id};
+        await notify({status:'reviewing',message:'正在优化已有字幕断句。'});
+        const checked=await reviewedBatch({...state,cues:state.cues.slice(0,i+offset)},draft,words,reviewSystem,key,run,notify);
+        await assertRunning(run);
+        state.cues.splice(i+offset,1,...checked.cues);offset+=checked.cues.length-1;
+        state.cues.forEach((item,index)=>item.id=index+1);await notify();
+      }
+    }
     let cursor = previous?.consumed || 0;
     while (cursor < words.length) {
       await assertRunning(run);

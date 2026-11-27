@@ -1,8 +1,18 @@
-import {validateSegments,normalized} from './core.js';
+import {validateSegments,normalized,sentenceCount} from './core.js';
 import {validateNumbers} from './numbers.js';
 import {cleanTranslation} from './translation-text.js';
 
 function structural(message){const error=new Error(message);error.code='SUBTITLE_STRUCTURE';return error;}
+export function readabilityIssues(cues){
+  return cues.flatMap(cue=>{
+    const reasons=[];
+    try{if(sentenceCount(cue.zh)>1)reasons.push('一条包含多个完整句子，应按原词范围分别显示');}catch{}
+    // English UI names count as words, rather than as many Chinese characters.
+    const units=(cue.zh.match(/\p{Script=Han}/gu)||[]).length+(cue.zh.match(/[A-Za-z0-9]+/g)||[]).length*2;
+    if(units>48)reasons.push('中文偏长，优先压缩赘词或在完整分句处分开，不按字数硬切');
+    return reasons.length?[{first_word_id:cue.first_word_id,last_word_id:cue.last_word_id,reasons}]:[];
+  });
+}
 function text(value){return typeof value==='string'?value.replace(/\r?\n/g,' ').replace(/\s+/g,' ').trim():'';}
 function endSentence(value){
   let result;
