@@ -92,3 +92,55 @@ test('styled text segments within one word are joined before tokenization',()=>{
   const result=parse([event(100,'',{segs:[{utf8:'key'},{utf8:'frame',tOffsetMs:100},{utf8:' assistant',tOffsetMs:300}]})]);
   assert.equal(text(result),'keyframe assistant');assert.equal(result.words[1].start_ms,400);ordered(result);
 });
+
+import {joinWords,alignCachedCaptions,normalized,cueAt,srt,validateSegments} from '../core.js';
+import {readabilityIssues} from '../recovery.js';
+test('a six-second final caption stays visible through its true end, including SRT export',()=>{
+  const {words}=parse([event(0,'Select the layer then click Play',{dDurationMs:6000})]);
+  assert.equal(words.at(-1).end_ms,6000);
+  const {cues}=validateSegments({consumed_through:6,segments:[{first_word_id:1,last_word_id:6,en:joinWords(words),zh:'选择图层后点击播放。'}]},words,true);
+  assert.equal(cueAt(cues,5.999).zh,'选择图层后点击播放。');assert.equal(cueAt(cues,6),null);
+  assert(srt(cues,true).includes('00:00:06,000'));
+});
+test('single-word captions respect a real gap, overlapping next event and video end',()=>{
+  const {words}=wordsFromJson3({events:[event(0,'開始',{dDurationMs:3000}),event(4000,'次'),event(5200,'完了')]},7000);
+  assert.deepEqual(words.map(w=>[w.start_ms,w.end_ms]),[[0,3000],[4000,5200],[5200,7000]]);
+});
+test('unspaced Japanese has addressable sentence boundaries and preserves original segment timing and typography',()=>{
+  const first='まず選択します。',second='次に再生します。';
+  const {words}=parse([event(200,'',{dDurationMs:7000,segs:[{utf8:first},{utf8:second,tOffsetMs:3200}]})]);
+  const split=words.findIndex(w=>w.text.endsWith('。'))+1;
+  assert(split>0&&split<words.length);assert.equal(words[split].start_ms,3400);
+  assert.equal(joinWords(words),first+second);assert.equal(words.at(-1).end_ms,7200);
+  const {cues}=validateSegments({consumed_through:words.length,segments:[
+    {first_word_id:1,last_word_id:split,en:words.slice(0,split).map(w=>w.text).join(' '),zh:'先选中。'},
+    {first_word_id:split+1,last_word_id:words.length,en:second,zh:'再播放。'}]},words,true);
+  assert.equal(cues[0].source,first);assert.equal(cueAt(cues,3.399).zh,'先选中。');
+  assert.equal(cueAt(cues,3.4).zh,'再播放。');assert.equal(cueAt(cues,7.19).source,second);
+});
+test('Japanese without punctuation can be split by words, keeping mixed product names intact',()=>{
+  const source='Blenderで回転します次はスケールです';
+  const {words}=parse([event(0,source)]);assert(words.length>2);assert.equal(joinWords(words),source);
+  assert.equal(words[0].text,'Blender');
+});
+test('Hindi vowel marks survive matching, and danda signals independent sentences',()=>{
+  const source='पहले परत चुनें। फिर चलाएँ।', {words}=parse([event(0,source)]);
+  assert.equal(joinWords(words),source);assert.notEqual(normalized('दिन'),normalized('दीन'));
+  assert.equal(readabilityIssues([{source,zh:'先选中图层再播放。'}]).length,1);
+  assert.equal(readabilityIssues([{source:'पहले परत चुनें।',zh:'先选中图层。'}]).length,0);
+});
+test('multi-sentence Japanese and a long Chinese line are flagged, while a short cue can stay up during a pause',()=>{
+  assert(readabilityIssues([{source:'選びます。次に再生します。',zh:'选择后播放。'}]).length);
+  assert(readabilityIssues([{source:'long source',zh:'现在我们先选择左侧面板中的所有关键帧然后一起调整它们的插值方式。',start_ms:0,end_ms:9600}]).length);
+  assert.equal(readabilityIssues([{source:'Pause',zh:'暂停。',start_ms:0,end_ms:10000}]).length,0);
+});
+test('legacy Japanese cache remaps at old token boundaries only, no mismatched source is reused',()=>{
+  const first='こんにちは。',second='始めましょう。',events=[event(0,first),event(3000,second)];
+  const {words}=parse(events);
+  assert.equal(wordsFromJson3({events},10000,{legacy:true}).words.length,2);
+  const job={consumed:2,cues:[{first_word_id:1,last_word_id:1,source:first,zh:'你好。',end_ms:1200},
+    {first_word_id:2,last_word_id:2,source:second,zh:'开始吧。',end_ms:3500}]};
+  const upgraded=alignCachedCaptions(job,words);assert.equal(upgraded.consumed,words.length);
+  assert.deepEqual(upgraded.cues.map(c=>c.end_ms),[3000,7000]);assert.equal(job.cues[0].end_ms,1200);
+  assert.equal(alignCachedCaptions(job,parse([event(0,'違います。'),event(3000,second)]).words),null);
+});

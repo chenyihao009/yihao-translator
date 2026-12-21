@@ -6,7 +6,7 @@
   const keep=(url,text)=>{
     try{const u=new URL(String(url),location.href),id=u.searchParams.get('v');if(!id||u.searchParams.has('tlang'))return;
       const raw=typeof text==='string'?JSON.parse(text):text;if(!Array.isArray(raw?.events))return;
-      cache[id]={raw,language:u.searchParams.get('lang'),received:Date.now()};
+      cache[id]={raw,kind:u.searchParams.get('kind')||'',language:u.searchParams.get('lang'),received:Date.now()};
       const keys=Object.keys(cache);if(keys.length>4)delete cache[keys[0]];
     }catch{}
   };

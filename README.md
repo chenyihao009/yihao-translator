@@ -1,4 +1,4 @@
-# [⬇ 下载 YIHAO 翻译器（ZIP）](https://github.com/chenyihao009/yihao-translator-/archive/refs/heads/main.zip)
+# [⬇ 下载 YIHAO 翻译器（ZIP）](https://github.com/chenyihao009/yihao-translator/archive/refs/heads/main.zip)
 
 YouTube 整句双语字幕。下载解压后即可加载，无需编译。
 
@@ -24,7 +24,9 @@ YouTube 整句双语字幕。下载解压后即可加载，无需编译。
 
 ## ④ 回到视频，开始翻译
 
-回到视频点击 **开始翻译**，等待预读、翻译和自动审校（均按 API 用量计费）。暂时不用时，关闭标题旁的 **启用翻译**；字号和背景在“字幕样式”里调整。
+回到视频点击 **开始翻译**，3 分钟以内的视频默认直接翻译，较长视频先预读全文。暂时不用时，关闭标题旁的 **启用翻译**。字号和背景在“字幕样式”里调整。
+
+打开有旧字幕的视频时，插件会在前台自动检查一次。疑似粘连、过长或残缺的片段可能调用 DeepSeek，按用量计费。
 
 ![YIHAO翻译器面板：开始翻译、启用翻译总开关与字幕样式](docs/assets/main-panel.png)
 

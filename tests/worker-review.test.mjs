@@ -46,11 +46,11 @@ function harness(text='alpha alpha'){
   };
   vm.runInNewContext(source,{__deps:{translationText,core,review,recovery,store},self,fetch,URL,AbortSignal,AbortController},{filename:workerUrl.pathname});
   const send=message=>{try{self.onmessage({data:copy(message)})?.catch?.(error=>errors.push(error));}catch(error){errors.push(error);}};
-  function start(optimize=false){
+  function start(optimize=false,quick=false){
     runStart=messages.length;
     send({type:'start',requestId:'start-'+runStart,enabledEpoch:control.epoch,jobId:JOB,
       raw:{events:[{tStartMs:0,dDurationMs:text.split(' ').length*1000,segs:[{utf8:text}]}]},
-      metadata:{id:'reviewVid01',duration:text.split(' ').length+1,title:'Synthetic subtitle review'},key:'test-placeholder',optimize});
+      metadata:{id:'reviewVid01',duration:text.split(' ').length+1,title:'Synthetic subtitle review'},key:'test-placeholder',quick,optimize});
   }
   const request=index=>until(()=>requests[index],'request '+index);
   const terminal=()=>until(()=>messages.slice(runStart).findLast(item=>item.type==='progress'&&['failed','complete','cancelled'].includes(item.state.status))?.state,'terminal state');
@@ -98,7 +98,7 @@ test('failed resegmentation keeps playable translation without repeated repair r
   (await h.request(3)).finish(null,{status:503});
   const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues.length,1);assert.equal(state.cues[0].zh,joinedChinese);assert.equal(h.requests.length,4);await h.settle();
 });
-test('explicit optimization processes cached joined captions without analyzing or translating again',async()=>{
+test('automatic optimization processes cached joined captions without analyzing or translating again',async()=>{
   const h=harness(joinedSource),count=joinedSource.split(' ').length;
   h.records.set(JOB,{ruleVersion:core.RULE_VERSION,consumed:count,status:'complete',plan:PLAN,cues:[{id:1,first_word_id:1,last_word_id:count,start_ms:0,end_ms:count*1000,source:joinedSource,zh:joinedChinese,notes:[]}]});
   h.start(true);const check=await h.request(0);assert.equal(check.data.task,'subtitle_review');check.finish(splitJoined(check.data));
@@ -264,4 +264,81 @@ test('an old review block cannot prevent using a same-rule cached draft',async()
   const state=h.records.get(JOB);state.pendingDraft.reviewVersion='review-old';state.pendingDraft.reviewBlocked='old-block';
   h.records.set(JOB,state);h.enable();h.start();
   assert.equal((await h.terminal()).status,'complete');assert.equal(h.requests.length,3);await h.settle();
+});
+
+test('a dangling modifier can move to the next caption while retaining exact word timing and unrelated cues',async()=>{
+  const h=harness('Welcome fortunately it works before we start look at this amazing animation Goodbye');
+  const cue=(id,first,last,source,zh)=>({id,first_word_id:first,last_word_id:last,start_ms:(first-1)*1000,end_ms:last*1000,source,zh,notes:[]});
+  const cues=[cue(1,1,1,'Welcome','欢迎。'),cue(2,2,11,'fortunately it works before we start look at this amazing','幸好能用了。开始前，来看看这个令人惊叹的。'),
+    cue(3,12,12,'animation','动画。'),cue(4,13,13,'Goodbye','再见。')];
+  h.records.set(JOB,{ruleVersion:core.RULE_VERSION,consumed:13,status:'complete',cues});
+  h.start(true);
+  const check=await h.request(0);
+  assert.equal(check.data.task,'subtitle_review');
+  assert.equal(check.data.draft_subtitles.length,2);assert.equal(check.data.words[0].id,2);assert.equal(check.data.consumed_through,12);
+  check.finish({action:'revise',consumed_through:12,segments:[
+    {first_word_id:2,last_word_id:4,en:'fortunately it works',zh:'幸好能用了。'},
+    {first_word_id:5,last_word_id:12,en:'before we start look at this amazing animation',zh:'开始前，来看看这段精彩的动画。'}]});
+  const state=await h.terminal();
+  assert.equal(state.status,'complete');assert.equal(state.cues.length,4);
+  assert.deepEqual(state.cues[0],cues[0]);assert.deepEqual(state.cues.at(-1),cues.at(-1));
+  assert.equal(state.cues[1].end_ms,4000);assert.equal(state.cues[2].start_ms,4000);
+  assert.equal(state.cues[2].end_ms,12000);assert.equal(state.quality.review.changed,1);
+  assert.equal(h.requests.length,1);await h.settle();
+});
+test('turning off an upgrade leaves all prior subtitles complete and prevents a second request',async()=>{
+  const h=harness(joinedSource),count=joinedSource.split(' ').length;
+  const cues=[{id:1,first_word_id:1,last_word_id:count,start_ms:0,end_ms:count*1000,source:joinedSource,zh:joinedChinese}];
+  h.records.set(JOB,{ruleVersion:core.RULE_VERSION,consumed:count,status:'complete',cues});
+  h.start(true);const check=await h.request(0);await h.disable();check.finish(keep);
+  const state=await h.terminal();
+  assert.deepEqual(state.cues,cues);assert.equal(state.status,'complete');assert.equal(state.optimizing,false);
+  assert.equal(state.segmentationVersion,core.SEGMENTATION_VERSION);assert.equal(h.requests.length,1);await h.settle();
+});
+test('new translations are marked checked even if no safe split was available',async()=>{
+  const h=harness(joinedSource);(await reachReview(h,joinedChinese)).finish(keep);
+  (await h.request(3)).finish(keep);
+  const state=await h.terminal();
+  assert.equal(state.segmentationVersion,core.SEGMENTATION_VERSION);assert.equal(state.cues[0].zh,joinedChinese);
+  assert.equal(h.requests.length,4);await h.settle();
+});
+
+test('quick mode skips analysis and routine review, restoring both bilingual sentences from one compact answer',async()=>{
+  const h=harness('Select the layer then click Play');h.start(false,true);
+  const first=await h.request(0);
+  assert.equal(first.data.task,'quick_translation');assert.equal(first.body.thinking.type,'disabled');
+  assert.equal(first.data.full_transcript,undefined);
+  first.finish({segments:[{last_word_id:3,zh:'选择图层。'},{last_word_id:6,zh:'然后点击播放。'}]});
+  const state=await h.terminal();
+  assert.equal(state.status,'complete');assert.equal(state.quick,true);assert.equal(state.quality.review.batches,0);
+  assert.deepEqual(state.cues.map(c=>[c.source,c.start_ms,c.end_ms]),[['Select the layer',0,3000],['then click Play',3000,6000]]);
+  assert.equal(h.requests.length,1);await h.settle();
+});
+test('quick mode still sends joined sentences to semantic review',async()=>{
+  const h=harness(joinedSource);h.start(false,true);
+  const first=await h.request(0);first.finish({segments:[{last_word_id:first.data.words.length,zh:joinedChinese}]});
+  const check=await h.request(1);assert.equal(check.data.task,'subtitle_review');check.finish(splitJoined(check.data));
+  const state=await h.terminal();assert.equal(state.cues.length,2);assert.equal(h.requests.length,2);await h.settle();
+});
+test('quick mode still checks numbers rather than publishing a conflicting value without review',async()=>{
+  const h=harness('Jump to frame 35');h.start(false,true);
+  (await h.request(0)).finish({segments:[{last_word_id:4,zh:'跳到第36帧。'}]});
+  const check=await h.request(1);assert.equal(check.data.task,'subtitle_review');
+  check.finish({action:'revise',consumed_through:4,segments:[{first_word_id:1,last_word_id:4,en:'Jump to frame 35',zh:'跳到第35帧。'}]});
+  const state=await h.terminal();assert.equal(state.cues[0].zh,'跳到第35帧。');assert.equal(h.requests.length,2);await h.settle();
+});
+test('invalid quick endpoints are repaired before publication, even with missing source coverage',async()=>{
+  const h=harness('click play');h.start(false,true);
+  (await h.request(0)).finish({segments:[{last_word_id:1,zh:'点击。'}]});
+  const repair=await h.request(1);assert(repair.data.validation_error);
+  repair.finish({segments:[{last_word_id:2,zh:'点击播放。'}]});
+  const state=await h.terminal();assert.equal(state.consumed,2);assert.equal(state.cues[0].source,'click play');await h.settle();
+});
+test('stopped quick job reuses compact response on resume and does not fall into full analysis',async()=>{
+  const h=harness('click play');h.start(false,true);
+  const request=await h.request(0);await h.disable();
+  request.finish({segments:[{last_word_id:2,zh:'点击播放。'}]});
+  assert.equal((await h.terminal()).status,'cancelled');await h.settle();
+  h.enable();h.start();const state=await h.terminal();
+  assert.equal(state.status,'complete');assert.equal(state.quick,true);assert.equal(h.requests.length,1);await h.settle();
 });

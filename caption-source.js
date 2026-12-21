@@ -1,9 +1,32 @@
 // JSON3 events describe a caption display stream. Its word clocks can overlap
 // while two lines roll, so the clocks must not be used to reorder the text.
 const number=value=>value!==null&&value!==''&&Number.isFinite(Number(value))?Number(value):undefined;
-const key=text=>text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')||text;
+const key=text=>text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu,'')||text;
 
-function frameFromEvent(event){
+const eastAsian=/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+let segmenter;
+function* wordMatches(text,legacy){
+  for(const m of text.matchAll(/\S+/g)){
+    if(legacy||!eastAsian.test(m[0])||typeof Intl.Segmenter!=='function'){yield m;continue;}
+    // Preserve punctuation with its word. The offsets are UTF-16 indices,
+    // like JSON3 segment offsets in the concatenated caption text.
+    segmenter??=new Intl.Segmenter('ja',{granularity:'word'});
+    let start=0,seen=false;
+    for(const part of segmenter.segment(m[0])){
+      if(!part.isWordLike)continue;
+      if(seen){
+        yield {0:m[0].slice(start,part.index),index:m.index+start,joinLeft:start>0};
+        start=part.index;
+      }
+      seen=true;
+    }
+    yield {0:m[0].slice(start),index:m.index+start,joinLeft:start>0};
+  }
+}
+export function joinWords(words){
+  return words.map((w,i)=>(i&&!w.joinLeft?' ':'')+w.text).join('');
+}
+function frameFromEvent(event,legacy){
   let text='';const ranges=[];
   for(const seg of event?.segs||[]){
     if(typeof seg?.utf8!=='string')continue;
@@ -14,13 +37,13 @@ function frameFromEvent(event){
   const rawStart=number(event.tStartMs),start=Math.max(0,rawStart??0);
   const duration=number(event.dDurationMs),span=duration>0?duration:1000;
   const tokens=[];let rangeIndex=0,line=0,previousEnd=0,previousRange=-1;
-  for(const match of text.matchAll(/\S+/g)){
+  for(const match of wordMatches(text,legacy)){
     line+=(text.slice(previousEnd,match.index).match(/\n/g)||[]).length;
     while(rangeIndex<ranges.length-1&&match.index>=ranges[rangeIndex].to)rangeIndex++;
     const range=ranges[rangeIndex],firstInRange=rangeIndex!==previousRange;
     const anchor=firstInRange&&range.offset!==undefined?start+Math.max(0,range.offset)
       :tokens.length===0?start:undefined;
-    tokens.push({text:match[0],key:key(match[0]),line,anchor,
+    tokens.push({text:match[0],joinLeft:match.joinLeft,key:key(match[0]),line,anchor,
       anchored:anchor!==undefined&&rawStart!==undefined});
     previousRange=rangeIndex;previousEnd=match.index+match[0].length;
   }
@@ -65,11 +88,11 @@ function repeatedPrefix(entries,frame,previous){
   return 0;
 }
 
-export function wordsFromJson3(raw,durationMs){
+export function wordsFromJson3(raw,durationMs,{legacy=false}={}){
   const duration=number(durationMs),limit=duration===undefined?Infinity:Math.max(0,duration);
   const frames=[],rollMarkers=new Map();
   for(const event of Array.isArray(raw?.events)?raw.events:[]){
-    const frame=frameFromEvent(event);
+    const frame=frameFromEvent(event,legacy);
     if(frame){
       if(frame.knownWindow){frame.rollMarker=rollMarkers.get(frame.window);rollMarkers.delete(frame.window);}
       frames.push(frame);
@@ -111,9 +134,14 @@ export function wordsFromJson3(raw,durationMs){
     if(start!==rawStart)estimated=true;
     ordered.push({...entry,start});lastStart=start;
   }
-  const words=ordered.map((word,i)=>({id:i+1,text:word.text,start_ms:word.start,
-    end_ms:Math.min(limit,Math.max(word.start+1,Math.min(ordered[i+1]?.start??word.start+500,
-      word.start+1200,word.eventEnd>word.start?word.eventEnd:word.start+500)))}));
+  const words=ordered.map((word,i)=>{
+    // Respect real cue ends, including the final event. A fixed 500/1200ms
+    // tail used to erase most of a single-word or unspaced caption.
+    const next=ordered[i+1]?.start??limit;
+    const end=word.eventEnd>word.start?word.eventEnd:word.start+500;
+    return {id:i+1,text:word.text,...(word.joinLeft?{joinLeft:true}:{}),start_ms:word.start,
+      end_ms:Math.min(limit,Math.max(word.start+1,Math.min(next,end)))};
+  });
   if(!words.length)throw new Error('未取得可用的带时间字幕。');
   return {words,timing:estimated?'estimated':'word-starts'};
 }

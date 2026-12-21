@@ -1,7 +1,7 @@
-import {CONFIRMED, validateSegments} from './core.js';
+import {CONFIRMED, validateSegments,joinWords} from './core.js';
 import {recoverSegments} from './recovery.js';
 
-export const REVIEW_VERSION = 'review-v3';
+export const REVIEW_VERSION = 'review-v4';
 
 const unique = values => [...new Set(values)];
 const overlaps = (left, right) => left.first_word_id <= right.last_word_id && right.first_word_id <= left.last_word_id;
@@ -64,7 +64,7 @@ export function buildReviewInput({draft, words, plan, previousCues = [], followi
         en: cue.source, zh: cue.zh, notes: [...cue.notes]
       })),
       previous_context: previousCues.slice(-2).map(cue => `${cue.source || ''}\n${cue.zh || ''}`).join('\n\n'),
-      following_context: followingWords.slice(0, 40).map(word => word.text).join(' ')
+      following_context: joinWords(followingWords.slice(0,40))
     };
   } catch (error) {
     throw invalidReview(error);

@@ -18,7 +18,7 @@ DOCS=['docs/INSTALL.md','docs/API_KEY.md','docs/FAQ.md','docs/UPDATE.md','docs/P
       'docs/assets/bilingual-no-background.png','docs/assets/settings-page.png','docs/assets/chrome-install.png']
 COMMON=RUNTIME+DOCS+['README.md','NOTICE.md','RELEASE_NOTES.md','samples/demo.en.srt','samples/README.md','开始使用.txt']
 SOURCE=COMMON+['.gitignore','.gitattributes','.github/ISSUE_TEMPLATE/bug_report.yml','package.json',
-               'scripts/check.mjs','scripts/package.py','tests/core.test.mjs','tests/worker-control.test.mjs','tests/background-control.test.mjs',
+               'scripts/check.mjs','scripts/package.py','tests/source.test.mjs','tests/core.test.mjs','tests/worker-control.test.mjs','tests/background-control.test.mjs',
                'tests/caption-source.test.mjs','tests/numbers.test.mjs','tests/subtitle-validation.test.mjs','tests/worker-budget.test.mjs','tests/review.test.mjs','tests/worker-review.test.mjs','tests/recovery.test.mjs','tests/translation-text.test.mjs']
 
 def validate(files):

@@ -1,10 +1,31 @@
 import {validateNumbers} from './numbers.js';
 import {cleanTranslation} from './translation-text.js';
-export {wordsFromJson3} from './caption-source.js';
+import {joinWords} from './caption-source.js';
+export {wordsFromJson3,joinWords} from './caption-source.js';
+// Independent of word indexing. Existing translations stay usable across upgrades.
+export const SEGMENTATION_VERSION=1;
 export const RULE_VERSION = 'sentence-v2.4';
 export const CONFIRMED = {'Keyframe Assistant': '关键帧助手', 'Easy Ease': '缓动', opacity: '不透明度',
   'pre-compose': '预合成', 'Blender Graph Editor': '曲线编辑器', 'AE Graph Editor': '图表编辑器'};
-export const normalized = text => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+export const normalized = text => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu, '');
+// Upgrade completed cached captions only if every word maps back to the
+// same source. A legacy whitespace token may now contain several Japanese words.
+export function alignCachedCaptions(job,words){
+  const cues=[];let cursor=0,old=0;
+  for(const cue of job.cues){
+    if(cue.first_word_id!==old+1||!Number.isInteger(cue.last_word_id)||cue.last_word_id<=old)return null;
+    const first=cursor;
+    while(cursor<words.length&&old<cue.last_word_id){
+      cursor++;old++;
+      while(words[cursor]?.joinLeft)cursor++;
+    }
+    if(cursor===first||old!==cue.last_word_id||!cue.source||
+        normalized(joinWords(words.slice(first,cursor)))!==normalized(cue.source))return null;
+    cues.push({...cue,first_word_id:first+1,last_word_id:cursor,start_ms:words[first].start_ms,end_ms:words[cursor-1].end_ms});
+  }
+  if(cursor!==words.length||old!==job.consumed)return null;
+  return {...job,cues,consumed:cursor,totalWords:cursor,wordFormat:2};
+}
 export function parseTimedText(text){
   const trimmed=text.replace(/^\uFEFF/,'').trim();
   if(trimmed.startsWith('{')){
@@ -56,7 +77,8 @@ export function validateSegments(output, words, isFinal) {
     if (typeof item.zh !== 'string' || typeof item.en !== 'string') throw new Error('字幕正文缺失。');
     const zh = normalizeSentenceEnd(item.zh), en = item.en.trim();
     if(!zh||!en)throw new Error('字幕正文缺失。');
-    const original = Array.from({length: last-first+1}, (_,i) => map.get(first+i).text).join(' ');
+    const span=Array.from({length:last-first+1},(_,i)=>map.get(first+i));
+    const original=joinWords(span);
     if (normalized(original) !== normalized(en)) throw new Error('模型改写了原文单词或数字。');
     const numeric=validateNumbers(original,zh);
     if(!numeric.ok)throw new Error(numeric.errors[0]);
@@ -65,7 +87,7 @@ export function validateSegments(output, words, isFinal) {
     if (zh.includes('-->') || /\n\s*\n/.test(zh)) throw new Error('字幕格式非法。');
     next = last + 1;
     return {first_word_id: first, last_word_id: last, start_ms: map.get(first).start_ms,
-      end_ms: map.get(last).end_ms, source: en,
+      end_ms: map.get(last).end_ms, source: span.some(w=>w.joinLeft)?original:en,
       zh: /keyframe assistant/i.test(en) ? zh.replaceAll('关键帧辅助', '关键帧助手') : zh,
       notes:[...new Set([...(Array.isArray(item.notes)?item.notes.map(String):[]),...numeric.notes])]};
   });

@@ -1,0 +1,55 @@
+# 密钥与本地配置：不要提交真实 API Key。
+.env
+.env.*
+!.env.example
+!.env.template
+API_KEY.txt
+API_KEYS.txt
+api-key.txt
+api-keys.json
+api_key.json
+api_keys.json
+credentials.json
+secrets.json
+keys/
+*.pem
+*.p12
+*.pfx
+
+# 浏览器用户目录、测试会话与运行日志。
+profiles/
+profile/
+*-profile/
+*-profiles/
+profile-*/
+chrome-user-data/
+user-data/
+ms-playwright/
+playwright-report/
+test-results/
+logs/
+log/
+*.log
+*.trace
+
+# 本地依赖、临时文件与打包产物。
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+work/
+tmp/
+temp/
+dist/
+build/
+*.zip
+
+# 编辑器与操作系统生成的文件。
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini

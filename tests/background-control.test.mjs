@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {webcrypto} from 'node:crypto';
 import vm from 'node:vm';
+import * as recovery from '../recovery.js';
 import * as core from '../core.js';
 import * as translationText from '../translation-text.js';
 
@@ -10,6 +11,7 @@ import * as translationText from '../translation-text.js';
 // The placeholder credential exists only in this test; no real key or API is used.
 const backgroundUrl = new URL('../service-worker.js', import.meta.url);
 const backgroundSource = (await readFile(backgroundUrl, 'utf8'))
+  .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/recovery\.js['"];?/m,'const {$1}=__deps.recovery;')
   .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/translation-text\.js['"];?/m,'const {$1}=__deps.translationText;')
   .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/source\.js['"];?/m, 'const {$1} = __deps.source;')
   .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/core\.js['"];?/m, 'const {$1} = __deps.core;')
@@ -27,7 +29,7 @@ async function until(predicate, description) {
   assert.fail(`Background did not reach: ${description}`);
 }
 
-function harness({offscreenExists = true} = {}) {
+function harness({offscreenExists = true,versionFetch,version="0.1.10"} = {}) {
   const copy = value => value === undefined ? undefined : structuredClone(value);
   let config = {enabled:true, enabledEpoch:10, apiKey:placeholderKey, fontSize:28};
   const records = new Map(), storeWrites = [], settingsWrites = [], tabMessages = [], runtimeMessages = [], acquisitions = [];
@@ -55,7 +57,7 @@ function harness({offscreenExists = true} = {}) {
       }
     }},
     runtime:{
-      id:'test-extension-id', getURL:path => `chrome-extension://test-extension-id/${path}`,
+      id:'test-extension-id', getManifest:()=>({version,short_name:'YIHAO 翻译器'}), getURL:path => `chrome-extension://test-extension-id/${path}`,
       getContexts: async () => offscreenExists ? [{contextType:'OFFSCREEN_DOCUMENT'}] : [],
       sendMessage: async message => { runtimeMessages.push(copy(message)); return {ok:true}; },
       onMessage:{addListener:value => { listener = value; }}
@@ -80,7 +82,7 @@ function harness({offscreenExists = true} = {}) {
       finish:(raw = {events:[{tStartMs:0, dDurationMs:1000, segs:[{utf8:'A complete sentence.'}]}]}) =>
         resolve({metadata:{id, title:'Synthetic control test', duration:2}, raw:copy(raw)})}))
   };
-  vm.runInNewContext(backgroundSource, {__deps:{translationText,source, core, store}, chrome, URL, TextEncoder, crypto:webcrypto}, {filename:backgroundUrl.pathname});
+  vm.runInNewContext(backgroundSource, {__deps:{recovery,translationText,source, core, store}, fetch:versionFetch,AbortSignal,chrome, URL, TextEncoder, crypto:webcrypto}, {filename:backgroundUrl.pathname});
   assert.equal(typeof listener, 'function');
   const sender = {id:chrome.runtime.id, url:tabs[0].url, tab:copy(tabs[0])};
   const request = message => new Promise(resolve => {
@@ -270,4 +272,122 @@ test('a mismatched or malformed persisted source falls back to webpage acquisiti
     assert.equal(h.starts().at(-1).metadata.id, videoId);
     assert(Array.isArray(h.starts().at(-1).raw.events));
   }
+});
+
+async function legacyJob(h,zh='先选择图层。再点击播放。'){
+  const initial=await h.request({type:'importText',videoId,text:'1\n00:00:00,000 --> 00:00:02,000\nSelect the layer then play\n'});
+  const job={...initial.data,ruleVersion:core.RULE_VERSION,status:'complete',progress:100,consumed:5,
+    cues:[{id:1,first_word_id:1,last_word_id:5,start_ms:0,end_ms:2000,source:'Select the layer then play',zh}]};
+  h.records.set(job.jobId,job);
+  return {type:'optimize',videoId,jobId:job.jobId,epoch:10};
+}
+test('two foreground tabs and repeated polling cannot upgrade a cached source twice',async()=>{
+  const h=harness(),request=await legacyJob(h);
+  const find=()=>h.request({type:'find',videoId});
+  assert.equal((await find()).data.canUpgrade,true);
+  assert.equal(h.starts().length,1);
+  const results=await Promise.all([h.request(request),h.request(request)]);
+  assert.deepEqual(results.map(r=>r.data).sort(),[false,true]);
+  assert.equal(h.starts().filter(m=>m.optimize).length,1);
+  assert.equal((await find()).data.canUpgrade,undefined);
+  assert.equal(h.records.get(request.jobId).segmentationVersion,core.SEGMENTATION_VERSION);
+  assert.equal((await h.request(request)).data,false);
+  assert.equal(h.acquisitions.length,0);
+});
+test('clean cached captions are marked locally without starting a worker',async()=>{
+  const h=harness(),request=await legacyJob(h,'请选择图层。');
+  assert.equal((await h.request(request)).data,false);
+  assert.equal(h.starts().length,1);
+  assert.equal(h.records.get(request.jobId).segmentationVersion,core.SEGMENTATION_VERSION);
+});
+test('automatic checks ignore stopped tasks, stale epochs, disabled or hidden captions and mismatched jobs',async()=>{
+  const h=harness(),request=await legacyJob(h);
+  const job=h.records.get(request.jobId);
+  for(const status of ['cancelled','paused','failed','translating','reviewing']){
+    h.records.set(request.jobId,{...job,status});
+    assert.equal((await h.request(request)).data,false);
+  }
+  h.records.set(request.jobId,job);
+  assert.equal((await h.request({...request,jobId:'other'})).data,false);
+  await h.save({visible:false});assert.equal((await h.request(request)).data,false);
+  await h.save({visible:true,enabled:false});assert.equal((await h.request(request)).data,false);
+  await h.save({enabled:true});assert.equal((await h.request(request)).data,false);
+  assert.equal(h.starts().length,1);
+});
+test('missing or changed cached originals never trigger acquisition or full translation',async()=>{
+  const h=harness(),request=await legacyJob(h);
+  const key=request.jobId+':sourceData';
+  h.records.get(key).raw.events[0].segs[0].utf8='Changed words';
+  assert.equal((await h.request(request)).data,false);
+  h.records.delete(key);
+  assert.equal((await h.request(request)).data,false);
+  assert.equal(h.starts().length,1);assert.equal(h.acquisitions.length,0);
+  assert.equal(h.records.get(request.jobId).status,'complete');
+});
+test('browser restart during an upgrade keeps the video ready without offering paid resume',async()=>{
+  const h=harness({offscreenExists:false}),jobId='job:'+core.RULE_VERSION+':'+videoId+':auto';
+  h.records.set(jobId,{jobId,videoId,status:'reviewing',optimizing:true,segmentationVersion:core.SEGMENTATION_VERSION,
+    progress:10,cues:[{zh:'保留字幕。'}]});
+  const {data}=await h.request({type:'find',videoId});
+  assert.equal(data.status,'complete');assert.equal(data.progress,100);assert.equal(data.cues[0].zh,'保留字幕。');
+  assert.equal(h.starts().length,0);
+});
+
+test('new jobs use quick mode through the chosen duration inclusive, unknown durations stay standard',async()=>{
+  for(const [duration,patch,expected]of [[1,{},true],[179,{},true],[180,{},true],[181,{},false],[240,{quickMinutes:4},true],
+    [241,{quickMinutes:4},false],[10,{quickEnabled:false},false],[0,{},false],[undefined,{},false],[-1,{},false]]){
+    const h=harness();await h.save(patch);
+    const source={raw:{events:[{tStartMs:0,dDurationMs:1000,segs:[{utf8:'hello'}]}]},metadata:{id:videoId,duration}};
+    assert.equal((await h.request({type:'import',videoId,source})).ok,true);
+    assert.equal(h.starts()[0].quick,expected,'duration '+duration);
+  }
+});
+test('quick preferences persist, reject invalid values and leave unfinished tasks in their original mode',async()=>{
+  const h=harness(),get=async()=>(await h.request({type:'settings'})).data;
+  assert.equal((await get()).quickEnabled,true);assert.equal((await get()).quickMinutes,3);
+  await h.save({quickMinutes:99});assert.equal((await get()).quickMinutes,15);
+  await h.save({quickMinutes:-1});assert.equal((await get()).quickMinutes,1);
+  await h.save({quickMinutes:'9',quickEnabled:'false'});assert.equal((await get()).quickMinutes,1);assert.equal((await get()).quickEnabled,true);
+  const result=await h.request({type:'importText',videoId,text:'1\n00:00:00,000 --> 00:00:01,000\nHello.\n'});
+  const id=result.data.jobId;h.records.set(id,{...result.data,quick:true,status:'cancelled',ruleVersion:core.RULE_VERSION});
+  await h.save({quickEnabled:false});assert.equal((await get()).quickEnabled,false);
+  await h.request({type:'start',videoId});assert.equal(h.starts().at(-1).quick,true);
+});
+
+test('overriding the source language affects this video only, and survives style edits',async()=>{
+  const h=harness();
+  await h.request({type:'saveSettings',videoId,settings:{language:'ja'}});
+  const config=id=>h.request({type:'settings',videoId:id});
+  assert.equal((await config(videoId)).data.language,'ja');
+  assert.equal((await config('otherVideo2')).data.language,'auto');
+  assert.equal((await h.request({type:'saveSettings',videoId,settings:{fontSize:31}})).data.language,'ja');
+  await h.request({type:'saveSettings',videoId,settings:{language:'auto'}});
+  assert.equal((await config(videoId)).data.language,'auto');
+});
+
+test('version check compares numeric components and validates remote metadata',async()=>{
+  for(const [local,remote,expected] of [['0.1.9','0.1.10','0.1.10'],['0.1.10','0.1.9',null],['0.1.10','0.1.10',null],
+    ['0.1.10','0.1.10.1','0.1.10.1'],['0.1.10','1.2.3<script>',null],['1','1.0.0',null],['1','99999',null]]){
+    const h=harness({version:local,versionFetch:async()=>({ok:true,json:async()=>({version:remote,manifest_version:3,short_name:'YIHAO 翻译器'})})});
+    const result=await h.request({type:'checkUpdate',videoId});assert(result.ok);assert.equal(result.data,expected);
+  }
+});
+test('two panels share a single anonymous update check and the 24h cooldown, with an opt-out',async()=>{
+  const calls=[];
+  const h=harness({versionFetch:async(url,opts)=>{calls.push({url,opts});await turn();return {ok:true,json:async()=>({short_name:'YIHAO 翻译器',manifest_version:3,version:'0.2.0'})};}});
+  const check=()=>h.request({type:'checkUpdate',videoId});
+  await h.save({updateHints:false});assert.equal((await check()).data,null);assert.equal(calls.length,0);
+  await h.save({updateHints:true});
+  const results=await Promise.all([check(),check()]);assert(results.every(item=>item.data==='0.2.0'));
+  assert.equal((await check()).data,'0.2.0');assert.equal(calls.length,1);
+  assert.equal(calls[0].url,'https://raw.githubusercontent.com/chenyihao009/yihao-translator/main/manifest.json');
+  assert.equal(calls[0].opts.credentials,'omit');assert.equal(calls[0].opts.referrerPolicy,'no-referrer');
+  assert(!JSON.stringify(calls).includes(placeholderKey));assert(!JSON.stringify(calls).includes(videoId));
+  h.records.get('version-check').at-=86400001;await check();assert.equal(calls.length,2);
+  await h.save({enabled:false});assert.equal((await check()).data,null);
+});
+test('offline update failure stays silent and is not retried on every menu open',async()=>{
+  let count=0;const h=harness({versionFetch:async()=>{count++;throw new Error('offline');}});
+  for(let i=0;i<3;i++)assert.deepEqual(await h.request({type:'checkUpdate'}),{ok:true,data:null});
+  assert.equal(count,1);
 });

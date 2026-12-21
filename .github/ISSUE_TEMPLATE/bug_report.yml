@@ -1,0 +1,97 @@
+name: 问题反馈
+description: 安装或使用时遇到问题？按下面的提示填写即可。
+title: "[问题] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈，不懂代码也可以提交。
+        这里的内容可能公开可见。请勿粘贴 API Key、Cookie、账号信息或完整浏览器日志；截图也请先遮住这些内容。
+  - type: input
+    id: extension_version
+    attributes:
+      label: 插件版本
+      description: 在 chrome://extensions 找到本插件，可以看到版本号。
+      placeholder: 例如 0.1.5；找不到可写“不确定”
+    validations:
+      required: true
+  - type: input
+    id: chrome_version
+    attributes:
+      label: Chrome 版本
+      description: 点击 Chrome 右上角三个点，选择“帮助 → 关于 Google Chrome”查看。
+      placeholder: 填版本号即可，找不到可写“不确定”
+    validations:
+      required: true
+  - type: input
+    id: operating_system
+    attributes:
+      label: 电脑系统
+      placeholder: 例如 Windows 11、macOS，或“不确定”
+    validations:
+      required: true
+  - type: dropdown
+    id: youtube_login
+    attributes:
+      label: 发生问题时，YouTube 是否已登录？
+      description: 只需要选择状态，不要填写账号、邮箱或用户名。
+      options:
+        - 已登录
+        - 未登录
+        - 不确定
+    validations:
+      required: true
+  - type: dropdown
+    id: native_captions
+    attributes:
+      label: YouTube 自己的原语言字幕能否显示？
+      description: 点击播放器里的字幕按钮，检查原语言字幕，不是插件生成的中文。
+      options:
+        - 可以正常显示
+        - 打开后无法显示
+        - 视频没有字幕
+        - 不确定
+    validations:
+      required: true
+  - type: input
+    id: public_video
+    attributes:
+      label: 公开视频链接（可选）
+      description: 只填写可以公开分享的 YouTube 视频。不要粘贴私有链接、登录地址或个人信息。
+      placeholder: "https://www.youtube.com/watch?v=..."
+  - type: textarea
+    id: steps
+    attributes:
+      label: 你做了什么？
+      description: 按顺序写出点击过程，方便我们重复这个问题。
+      placeholder: |
+        1. 打开一个 YouTube 视频。
+        2. 点击“开始翻译”。
+        3. 等待后出现了……
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 实际发生了什么？你希望怎样？
+      placeholder: 例如：一直停在“正在准备”，我希望能开始翻译。
+    validations:
+      required: true
+  - type: textarea
+    id: error_message
+    attributes:
+      label: 错误提示原文（可选）
+      description: 可以复制面板里的错误文字；没有报错就写“无”。不需要上传日志。
+      render: text
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: 截图（可选）
+      description: 可以直接拖入图片。上传前请裁剪或遮住 API Key、账号、邮箱及其他个人信息。
+  - type: checkboxes
+    id: privacy_check
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我检查过文字和截图，没有包含 API Key、Cookie、账号信息或完整浏览器日志。
+          required: true
