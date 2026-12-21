@@ -8,7 +8,7 @@ Chrome 选中的文件夹里必须**直接有 `manifest.json`**。
 
 请先完整解压 ZIP，再打开解压后的文件夹查看。如果里面还有一层文件夹，进入那一层，直到看到 `manifest.json`，然后在 Chrome 中选择这一层。不要选择 ZIP 文件，也不要只选外层收纳文件夹。
 
-本版插件安装包将 `manifest.json` 放在根目录。GitHub 的 `Source code (zip)` 解压后可能多出一个仓库名称文件夹，按文件内容判断即可。
+统一安装包的 `manifest.json` 在 `YIHAO-Extension` 文件夹里。GitHub 的 `Source code (zip)` 解压后可能多出一个仓库名称文件夹，按文件内容判断即可。
 
 ## 安装后，YouTube 页面没有“YIHAO 翻译器”按钮
 

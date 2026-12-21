@@ -27,7 +27,7 @@
       const version=await ask({type:'checkUpdate'});
       const link=root.querySelector('#updateNotice');
       link.hidden=!version||!settings.enabled||!settings.updateHints;
-      if(version)link.textContent='新版 v'+version+' · 下载与更新方法 ↗';
+      if(version)link.textContent='下载新版 v'+version+'（ZIP）';
     }catch{}
   }
   function mount(){
@@ -41,6 +41,8 @@
       button{border:1px solid #435249;background:#28382e;color:#edf1ee;border-radius:8px;padding:8px 12px}button:hover{background:#344a3b}button:disabled{cursor:default}
       #launcher{pointer-events:auto;display:block;margin-left:auto;background:#1d3025eF;box-shadow:0 3px 18px #0005;border-radius:20px;padding:8px 15px;font-size:13px}
       #panel{max-height:calc(100dvh - 156px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#526358 transparent;pointer-events:auto;background:#19231eef;border:1px solid #3b4b40;border-radius:14px;width:300px;max-width:calc(100vw - 24px);margin-top:10px;padding:18px;box-shadow:0 12px 40px #0006;backdrop-filter:blur(14px)}
+      #panel{padding-bottom:10px}
+      #version{display:block;text-align:right;color:#90a397;font:400 11px/14px system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;user-select:text}
       .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}h2{font-size:15px;font-weight:600;margin:0;letter-spacing:.02em}.close{border:0;padding:0 2px;background:transparent;color:#b7c4bb;font-size:21px;line-height:1}
       .topActions{display:flex;align-items:center;gap:12px}.toggle{display:flex;align-items:center;gap:6px;font-size:11px;color:#b8c8bd;cursor:pointer}.toggle input{appearance:none;width:29px;height:17px;margin:0;border:1px solid #627469;border-radius:12px;background:#3b4b40;position:relative;cursor:pointer}.toggle input::after{content:'';position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#dce6dd;transition:transform .12s}.toggle input:checked{background:#bdddc4;border-color:#bdddc4}.toggle input:checked::after{background:#203c2a;transform:translateX(12px)}.toggle input:disabled{opacity:.55;cursor:wait}
       #start{width:100%;border:0;background:#c5e2c9;color:#193021;font-weight:650;padding:12px;border-radius:9px;font-size:15px}#start:hover:not(:disabled){background:#d8eedb}#start:disabled{background:#32493a;color:#c8d9cc}
@@ -99,7 +101,13 @@
 
     const notice=element('button','',{id:'updateNotice',class:'link'});
     notice.hidden=true;notice.style.marginTop='10px';
-    notice.onclick=()=>ask({type:'updateGuide'}).catch(showError);panel.append(notice);
+    notice.onclick=async event=>{
+      if(!event.isTrusted||notice.disabled||notice.hidden)return;
+      notice.disabled=true;
+      try{await ask({type:'downloadUpdate'});}
+      catch{showError(new Error('下载未开始，请稍后重试。'));}
+      finally{notice.disabled=false;}
+    };panel.append(notice);
     const styleOptions=makeSection('styleOptions','字幕样式'),styleBody=element('div','',{class:'sectionBody'});
     const preview=element('div','',{id:'stylePreview',class:'preview','aria-label':'双语字幕样式预览'});
     preview.append(element('div','让每句话完整呈现。',{class:'primary'}),element('div','Keep every sentence complete.',{class:'secondary'}));styleBody.append(preview);
@@ -145,6 +153,7 @@
     moreBody.append(advanced);
     const tools=element('div','',{class:'tools'}),help=element('button','使用教程',{class:'link'});help.onclick=()=>ask({type:'openHelp'}).catch(showError);
     tools.append(help);moreBody.append(tools,element('p','',{id:'notes'}));moreOptions.append(moreBody);panel.append(moreOptions);
+    panel.append(element('small','v'+chrome.runtime.getManifest().version,{id:'version',title:'当前安装版本'}));
     const dialog=element('dialog','',{id:'styleDialog','aria-labelledby':'styleTitle'}),dialogTop=element('div','',{class:'top'});
     dialogTop.append(element('h2','字幕样式',{id:'styleTitle'}));const dialogClose=element('button','×',{class:'close','aria-label':'关闭样式设置'});dialogClose.onclick=()=>dialog.close();dialogTop.append(dialogClose);dialog.append(dialogTop);
     const dialogPreview=element('div','',{id:'dialogPreview',class:'preview','aria-label':'双语样式预览'});dialogPreview.append(element('div','让每句话完整呈现。',{class:'primary'}),element('div','Keep every sentence complete.',{class:'secondary'}));dialog.append(dialogPreview);

@@ -31,7 +31,6 @@ namespace Yihao {
     sealed class Update {
         static readonly StringComparer Paths=StringComparer.OrdinalIgnoreCase;
         static readonly Encoding Utf8=new UTF8Encoding(false,true);
-        readonly byte[] zip;
         readonly Dictionary<string,byte[]> files=new Dictionary<string,byte[]>(Paths);
         readonly string backups;
         public readonly Version Version;
@@ -49,9 +48,8 @@ namespace Yihao {
                 var actual=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
                 if(actual!=Embedded.Hash) throw new InvalidDataException("更新包校验失败，请重新下载。");
             }
-            zip=bytes;
             backups=backupFolder;
-            using(var archive=new ZipArchive(new MemoryStream(zip),ZipArchiveMode.Read)) {
+            using(var archive=new ZipArchive(new MemoryStream(bytes),ZipArchiveMode.Read)) {
                 foreach(var entry in archive.Entries) {
                     string name=entry.FullName;
                     if(!Embedded.Files.Contains(name)||entry.Length>32*1024*1024) throw new InvalidDataException("更新包文件不匹配。");
@@ -147,9 +145,6 @@ namespace Yihao {
             }
             return result;
         }
-        public void SaveZip(string path) {
-            using(var stream=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None)) stream.Write(zip,0,zip.Length);
-        }
         static void Put(string path,byte[] content,bool replace) {
             CheckPath(path);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -215,8 +210,8 @@ namespace Yihao {
                         else File.Delete(target);
                     } catch(Exception) { restored=false; }
                 }
-                throw new IOException(restored?"替换失败，已回退。请关闭占用文件的程序后重试，或使用 ZIP。":
-                    "回退未完成。请先查看备份，恢复原文件或使用 ZIP 覆盖。",ex);
+                throw new IOException(restored?"文件被占用或无法写入，已回退。关闭占用程序后重试，或用 YIHAO-Extension 里的文件手动覆盖。":
+                    "回退未完成。请先查看备份，恢复原文件或用 YIHAO-Extension 中的文件覆盖。",ex);
             }
         }
     }

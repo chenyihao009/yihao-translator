@@ -1,4 +1,4 @@
-"""Build a root-manifest install ZIP and a clean GitHub source ZIP.
+"""Build the source archive and the single end-user distribution for Windows.
 Standard library only. No key, browser profile, network or private workspace required.
 """
 import argparse
@@ -6,9 +6,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import tempfile
 import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]
+DIST_NAME='YIHAO-Translator.zip'
+EXTENSION='YIHAO-Extension'
 RUNTIME=['manifest.json','content.js','core.js','caption-source.js','numbers.js','store.js','capture.js','source.js','service-worker.js',
          'worker.js','review.js','recovery.js','translation-text.js','offscreen.html','offscreen.js','settings.html','settings.js','sentence-prompt.txt','subtitle-rules.txt','review-prompt.txt','help.html','help.js']
 DOCS=['docs/INSTALL.md','docs/API_KEY.md','docs/FAQ.md','docs/UPDATE.md','docs/PRIVACY.md',
@@ -46,25 +49,55 @@ def archive(target,files):
         if any(name.startswith('extension/')for name in package.namelist()):raise ValueError('Unexpected nested extension directory')
     return hashlib.sha256(target.read_bytes()).hexdigest()
 
+def bundle(target,version):
+    # Keep the embedded updater input private to the build. The loose files in
+    # the public bundle come from that same snapshot, even if the tree changes.
+    import runpy
+    build=runpy.run_path(str(ROOT/'scripts/windows/build.py'))['build']
+    with tempfile.TemporaryDirectory(prefix='yihao-package-',dir=target.parent) as directory:
+        stage=Path(directory)
+        payload=stage/f'YIHAO-Translator-v{version}.zip'
+        digest=archive(payload,COMMON)
+        exe=build(stage,version,COMMON,digest)
+        final=stage/target.name
+        with zipfile.ZipFile(payload) as source:
+            with zipfile.ZipFile(final,'w',zipfile.ZIP_DEFLATED) as package:
+                package.write(exe,exe.name)
+                package.writestr('安装与更新.txt',f'''YIHAO 翻译器  v{version}
+
+首次安装   打开 chrome://extensions，开启开发者模式，加载 {EXTENSION} 文件夹。
+已有插件   Windows 用户运行 YIHAO-Updater.exe，核对原目录，点击“备份并更新”。
+手动更新   把 {EXTENSION} 里面的文件和子文件夹复制到原插件目录，替换同名文件。
+
+更新后，重新加载原来的扩展并刷新 YouTube。请勿移除扩展。
+右下角显示 v{version} 即已更新。'''.replace('\n','\r\n').encode('utf-8-sig'))
+                for name in COMMON:package.writestr(f'{EXTENSION}/{name}',source.read(name))
+            with zipfile.ZipFile(final) as package:
+                expected={exe.name,'安装与更新.txt'}|{f'{EXTENSION}/{name}' for name in COMMON}
+                if set(package.namelist())!=expected or len(package.namelist())!=len(expected) or package.testzip():
+                    raise ValueError('Unexpected bundle layout')
+                if package.read(exe.name)!=exe.read_bytes() or any(
+                    package.read(f'{EXTENSION}/{n}')!=source.read(n) for n in COMMON):
+                    raise ValueError('Updater and manual files do not match')
+        final.replace(target)
+
 def main():
     parser=argparse.ArgumentParser(description='制作普通用户安装包与GitHub源码包，无需密钥。')
     parser.add_argument('--output',type=Path,default=ROOT/'dist')
-    parser.add_argument("--windows",action="store_true",help="另生成离线 Windows 更新工具并执行回归测试。")
+    parser.add_argument("--windows",action="store_true",help="构建统一发布包，含 Windows 更新工具与可直接加载的插件文件夹。")
     args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
     validate(SOURCE)
     version=json.loads((ROOT/'manifest.json').read_text(encoding='utf-8'))['version']
     package_version=json.loads((ROOT/'package.json').read_text(encoding='utf-8'))['version']
     if package_version!=version:raise ValueError('Version mismatch')
-    results=[]
-    for title,files in [(f'YIHAO-Translator-v{version}.zip',COMMON),(f'YIHAO-Translator-GitHub-v{version}.zip',SOURCE)]:
-        target=args.output/title;digest=archive(target,files)
-        results.append({'filename':title,'files':len(files),'bytes':target.stat().st_size,'sha256':digest})
+    source=args.output/f'YIHAO-Translator-GitHub-v{version}.zip'
+    digest=archive(source,SOURCE)
+    results=[{'filename':source.name,'files':len(SOURCE),'bytes':source.stat().st_size,'sha256':digest}]
     if args.windows:
-        import runpy
-        build=runpy.run_path(str(ROOT/'scripts/windows/build.py'))['build']
-        exe=build(args.output.resolve(),version,COMMON,results[0]['sha256'])
-        results.append({'filename':exe.name,'bytes':exe.stat().st_size,'sha256':hashlib.sha256(exe.read_bytes()).hexdigest()})
+        target=args.output.resolve()/DIST_NAME
+        bundle(target,version)
+        results.append({'filename':target.name,'bytes':target.stat().st_size,'sha256':hashlib.sha256(target.read_bytes()).hexdigest()})
     (args.output/'SHA256SUMS.txt').write_text(''.join(f"{item['sha256']}  {item['filename']}\n"for item in results),encoding='utf-8')
-    print(json.dumps({'version':version,'root_manifest':True,'no_private_files':True,'packages':results},ensure_ascii=False,indent=2))
+    print(json.dumps({'version':version,'release':DIST_NAME if args.windows else None,'no_private_files':True,'packages':results},ensure_ascii=False,indent=2))
 
 if __name__=='__main__':main()

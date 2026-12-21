@@ -1,1 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="440" viewBox="0 0 920 440"><rect width="920" height="440" rx="18" fill="#f2f5f1"/><g font-family="system-ui,Microsoft YaHei,sans-serif" fill="#21382a"><text x="38" y="54" font-size="26" font-weight="600">加载扩展时，选择哪一层文件夹？</text><text x="38" y="90" font-size="16" fill="#5d7163">目录示意，文件管理器外观可能不同。</text><rect x="38" y="118" width="560" height="270" rx="12" fill="white" stroke="#cfdbd0"/><text x="62" y="155" font-size="19" font-weight="600">解压后的插件文件夹</text><rect x="58" y="176" width="510" height="48" rx="7" fill="#e3efe3"/><g font-family="Consolas,monospace" font-size="18"><text x="83" y="207" font-weight="600">manifest.json</text><text x="83" y="253">content.js</text><text x="83" y="291">service-worker.js</text><text x="83" y="329">settings.html</text><text x="83" y="367">help.html ...</text></g><path d="M620 201h83" stroke="#28744b" stroke-width="3"/><text x="722" y="194" font-size="18" font-weight="600">看到这个文件，</text><text x="722" y="222" font-size="18" font-weight="600">就选择它所在的文件夹。</text><text x="624" y="294" font-size="16" fill="#69766c">不要选择ZIP文件本身。</text><text x="624" y="325" font-size="16" fill="#69766c">不要停在外面多套的一层。</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="350" viewBox="0 0 920 350" role="img" aria-labelledby="title">
+  <title id="title">首次安装选择 YIHAO-Extension。自动更新失败也可使用其中的文件。</title>
+  <rect width="920" height="350" rx="18" fill="#f2f5f1"/>
+  <g font-family="system-ui,Microsoft YaHei,sans-serif" fill="#21382a">
+    <text x="38" y="54" font-size="26" font-weight="650">首次安装，选择这个文件夹</text>
+    <rect x="38" y="84" width="482" height="229" rx="12" fill="#fff" stroke="#ccd9ce"/>
+    <text x="65" y="121" font-size="17" fill="#576b60">全部解压后</text>
+    <rect x="56" y="140" width="444" height="48" rx="7" fill="#e1efe3"/>
+    <path d="M74 154h11l5 5h14v15H74z" fill="#30744a"/>
+    <g font-family="Consolas,monospace" font-size="19">
+      <text x="120" y="170" font-weight="700">YIHAO-Extension</text>
+      <text x="120" y="228">YIHAO-Updater.exe</text>
+    </g>
+    <text x="120" y="279" font-size="18">安装与更新.txt</text>
+    <path d="M535 164h50" stroke="#28744b" stroke-width="3"/>
+    <text x="606" y="159" fill="#236b42" font-size="19" font-weight="650">Chrome 加载这一层</text>
+    <text x="606" y="185" font-size="16" fill="#52695b">打开后能看到 manifest.json</text>
+    <path d="M535 222h50" stroke="#94ab99" stroke-width="2"/>
+    <text x="606" y="228" font-size="17" fill="#52695b">已有插件时用于 Windows 更新</text>
+  </g>
+</svg>

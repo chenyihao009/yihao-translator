@@ -38,10 +38,10 @@ npm test
 维护者安装Python3后，在根目录运行：
 
 ```text
-python scripts/package.py
+python scripts/package.py --windows
 ```
 
-输出在 `dist/`：用户安装ZIP、GitHub源码ZIP和校验值。安装ZIP根目录直接包含清单，不再套 `extension` 子目录。脚本采用文件白名单，不读取API密钥、浏览器资料或私人工作目录。
+Windows 发布包为 `dist/YIHAO-Translator.zip`。它包含 YIHAO-Updater.exe、YIHAO-Extension 目录和简短说明。另有只供维护者使用的 GitHub 源码 ZIP 与校验值。省略 --windows 时只构建源码包。
 
 用户安装扩展不需要Node.js或Python；这些只用于维护者检查与制作发布文件。
 
@@ -97,4 +97,4 @@ content.js 在前台视频页检测到可升级的已完成任务，先显示字
 
 - 单个片段经过修复仍不可用时，记录 missing，保留原文和时码，照常向后推进。到片尾仍有缺口时标为 paused。手动补译只请求缺失片段。面板显示原文，导出保留待补译标记。
 - 强行翻译只作用于当前中断的任务。剩余内容每批最多约 64 词，每段约 16 词，避开消音标记内部。跳过预读与额外审校，使用独立的缓存。账户和连接错误停止请求并保留进度。
-- Windows 10/11 上使用 .NET Framework 4.8 的 C# 编译器和 Python 运行 `python scripts/package.py --windows`。scripts/windows 里包含离线更新器源码和自动测试。它把对应的安装 ZIP 嵌入 YIHAO-Updater.exe。发布到 GitHub 时两个附件都要上传。
+- Windows 10/11 上使用 .NET Framework 4.8 的 C# 编译器和 Python 运行 `python scripts/package.py --windows`。scripts/windows 里包含离线更新器源码和自动测试。它把对应的安装 ZIP 嵌入 YIHAO-Updater.exe。从 0.1.14 起，打包程序将同一份插件文件放入 YIHAO-Extension 目录并与 EXE 合并为单个发布包。上传时只需要 YIHAO-Translator.zip。

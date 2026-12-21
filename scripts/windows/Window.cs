@@ -20,7 +20,7 @@ namespace Yihao {
                     var update=Update.Open(Path.Combine(local,"YIHAO-Translator","Backups"));
                     Application.Run(new Window(update,Path.Combine(local,"Google","Chrome","User Data")));
                 } catch(Exception) {
-                    MessageBox.Show("更新工具无法启动。请到 YIHAO 翻译器的 GitHub 主页下载 ZIP，解压后覆盖原目录。","YIHAO 翻译器");
+                    MessageBox.Show("更新工具无法启动。请把同一包内 YIHAO-Extension 文件夹里的内容复制到原插件目录，替换同名文件。","YIHAO 翻译器");
                 }
             }
         }
@@ -76,9 +76,9 @@ namespace Yihao {
             address.Visible=next.Visible=false;
             primary=ActionAt("备份并更新",31,276,498,44,true);
             primary.Enabled=false;primary.Click+=async(s,e)=>await ApplySelection();
-            export=ActionAt("另存手动更新包（ZIP）",31,335,180,31);
+            export=ActionAt("打开插件文件夹",31,335,180,31);
             export.Click+=(s,e)=>{
-                if(!done){ExportZip();return;}
+                if(!done){OpenFolder();return;}
                 try { Clipboard.SetText(ExtensionsUrl);export.Text="地址已复制"; }
                 catch {export.Text="请手动输入上方地址";}
             };
@@ -104,8 +104,8 @@ namespace Yihao {
             browse.Enabled=true; paths.Enabled=paths.Items.Count>0;
             if(found.Count==1) paths.SelectedIndex=0;
             else {
-                info.Text=found.Count==0?"未自动找到，请选择原插件文件夹":"找到多份插件，请选择当前使用的文件夹";
-                detail.Text="打开 chrome://extensions，在原扩展的“详细信息”中查看加载位置。\n选择能直接看到 manifest.json 的文件夹，也可将它拖入窗口。";
+                info.Text=found.Count==0?"未找到旧版。首次安装请加载 YIHAO-Extension 文件夹。":"找到多份插件，请选择当前使用的文件夹";
+                detail.Text="更新时请选原来的文件夹。可在 chrome://extensions 的扩展详情中\n查看加载位置，也可以把原文件夹拖到此处。";
             }
         }
         void SelectPath() {
@@ -136,7 +136,7 @@ namespace Yihao {
             } catch(Exception ex) {
                 paths.SelectedIndex=-1;primary.Enabled=false;
                 info.Text="请选择原插件文件夹";
-                detail.Text=ex is InvalidDataException?ex.Message:"无法使用这个位置，请重新选择或改用 ZIP 手动更新。";
+                detail.Text=ex is InvalidDataException?ex.Message:"无法使用这个位置，可用包内的 YIHAO-Extension 手动更新。";
                 detail.ForeColor=Color.SaddleBrown;
             }
         }
@@ -153,7 +153,7 @@ namespace Yihao {
                 browse.Enabled=paths.Enabled=primary.Enabled=true;
                 primary.Text="重新尝试";
                 detail.ForeColor=Color.SaddleBrown;
-                detail.Text=ex is IOException && ex.InnerException!=null?ex.Message:"更新失败，请检查目录权限和文件占用情况，或改用 ZIP 手动更新。";
+                detail.Text=ex is IOException && ex.InnerException!=null?ex.Message:"更新失败。请将 YIHAO-Extension 里的文件和子文件夹复制到原目录，替换同名文件。";
                 return;
             } finally {
                 backup.Visible=update.LastBackup!=null;backup.Enabled=export.Enabled=true;busy=false;
@@ -170,14 +170,14 @@ namespace Yihao {
             primary.Text="完成";primary.Enabled=true;
             export.Text="复制扩展管理页地址";
         }
-        void ExportZip() {
-            if(done) return;
-            using(var dialog=new SaveFileDialog{FileName="YIHAO-Translator-v"+update.Version+".zip",Filter="ZIP 文件|*.zip",OverwritePrompt=false}) {
-                if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-                try {
-                    update.SaveZip(dialog.FileName);
-                    MessageBox.Show(this,"全部解压，把直接包含 manifest.json 的那一层文件复制到原插件文件夹并替换。然后到 chrome://extensions 重新加载原扩展，再刷新 YouTube。","手动更新包已保存");
-                } catch { MessageBox.Show(this,"请使用新文件名，或选择可写的文件夹。","未能保存 ZIP"); }
+        void OpenFolder() {
+            try {
+                var folder=Yihao.Update.Inspect(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"YIHAO-Extension"));
+                if(folder.Version!=update.Version)throw new InvalidDataException();
+                var explorer=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe");
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(explorer,"\""+folder.Root+"\""){UseShellExecute=false});
+            } catch {
+                detail.Text="请先完整解压下载包，再打开里面的 YIHAO-Extension 文件夹。";
             }
         }
     }

@@ -43,6 +43,7 @@ async function assertEnabled(epoch){
 // Only public version metadata. No API credentials, video identifiers,
 // remote scripts or update URLs are accepted from the returned JSON.
 const VERSION_URL='https://raw.githubusercontent.com/chenyihao009/yihao-translator/main/manifest.json';
+const PACKAGE_URL='https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip';
 let versionCheck;
 function newer(version,local){
   if(typeof version!=='string'||!/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){0,3}$/.test(version))return false;
@@ -82,8 +83,12 @@ async function handle(message,sender){
     versionCheck??=latestVersion().finally(()=>{versionCheck=null;});
     return versionCheck;
   }
-  if(message.type==='updateGuide'){
-    await chrome.tabs.create({url:chrome.runtime.getURL('help.html#update')});return true;
+  if(message.type==='downloadUpdate'){
+    if(!youtube||config.updateHints===false||config.enabled===false)return false;
+    const current=chrome.runtime.getManifest().version;
+    if(!newer((await store.get('version-check'))?.version,current))return false;
+    await chrome.downloads.download({url:PACKAGE_URL,conflictAction:'uniquify'});
+    return true;
   }
   if(message.type==='openSettings'){await chrome.tabs.create({url:chrome.runtime.getURL('settings.html')});return true;}
   if(message.type==='openHelp'){await chrome.tabs.create({url:chrome.runtime.getURL('help.html')});return true;}

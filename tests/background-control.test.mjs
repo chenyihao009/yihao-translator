@@ -33,7 +33,7 @@ function harness({offscreenExists = true,versionFetch,version="0.1.10"} = {}) {
   const copy = value => value === undefined ? undefined : structuredClone(value);
   let config = {enabled:true, enabledEpoch:10, apiKey:placeholderKey, fontSize:28};
   const records = new Map(), storeWrites = [], settingsWrites = [], tabMessages = [], runtimeMessages = [], acquisitions = [];
-  const queries = [], accessLevels = [], createdOffscreens = [];
+  const queries = [], accessLevels = [], createdOffscreens = [], downloads = [];
   let listener, writing = 0, maxWriting = 0;
   const tabs = [
     {id:1, url:`https://www.youtube.com/watch?v=${videoId}`, title:'Synthetic video one'},
@@ -73,7 +73,7 @@ function harness({offscreenExists = true,versionFetch,version="0.1.10"} = {}) {
       get: async tabId => copy(tabs.find(tab => tab.id === tabId)),
       create: async () => {}, reload: async () => {}
     },
-    downloads:{download:async () => {}},
+    downloads:{download:async options => {downloads.push(copy(options));}},
     action:{onClicked:{addListener:() => {}}}
   };
   const source = {
@@ -89,7 +89,7 @@ function harness({offscreenExists = true,versionFetch,version="0.1.10"} = {}) {
     assert.equal(listener(copy(message), copy(sender), response => resolve(copy(response))), true);
   });
   const save = settings => request({type:'saveSettings', settings});
-  return {records, storeWrites, settingsWrites, tabMessages, runtimeMessages, acquisitions, queries, accessLevels, createdOffscreens,
+  return {records, storeWrites, settingsWrites, tabMessages, runtimeMessages, acquisitions, queries, accessLevels, createdOffscreens, downloads,
     request, save, config:() => copy(config), maxWriting:() => maxWriting,
     acquisition:(index = 0) => until(() => acquisitions[index], `pending caption acquisition ${index + 1}`),
     starts:() => runtimeMessages.filter(message => message.type === 'start')};
@@ -390,6 +390,16 @@ test('offline update failure stays silent and is not retried on every menu open'
   let count=0;const h=harness({versionFetch:async()=>{count++;throw new Error('offline');}});
   for(let i=0;i<3;i++)assert.deepEqual(await h.request({type:'checkUpdate'}),{ok:true,data:null});
   assert.equal(count,1);
+});
+test('only a requested upgrade downloads the fixed all-in-one ZIP',async()=>{
+  const h=harness({version:'0.1.13'});
+  const request=()=>h.request({type:'downloadUpdate',url:'https://example.org/anything.exe'});
+  await request();assert.equal(h.downloads.length,0);
+  h.records.set('version-check',{at:Date.now(),version:'0.1.14'});
+  await h.request({type:'checkUpdate'});assert.equal(h.downloads.length,0);
+  await request();
+  assert.deepEqual(h.downloads,[{url:'https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip',conflictAction:'uniquify'}]);
+  await h.save({updateHints:false});await request();assert.equal(h.downloads.length,1);
 });
 
 test('the force button only targets the same interrupted source and never restarts a completed video',async()=>{

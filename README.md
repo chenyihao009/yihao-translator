@@ -1,24 +1,22 @@
-# [⬇ 下载 YIHAO 翻译器（ZIP）](https://github.com/chenyihao009/yihao-translator/archive/refs/heads/main.zip)
+# [⬇ 下载 YIHAO 翻译器（ZIP）](https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip)
 
-**最新版本 v0.1.13** · 2026-12-21 · [如何更新](docs/UPDATE.md)
+**最新版本 v0.1.14** · 2026-12-21 · [如何更新](docs/UPDATE.md)
 
-遇到个别字幕翻译失败，后面继续翻。中断时可点 **强行翻译**，已译内容保留。
+面板右下角可以查看版本号。新装和更新共用一个 ZIP，内含 Windows 更新工具和完整插件文件。
 
-**老用户**　[Windows 自动替换工具](https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Updater.exe) · [手动覆盖原目录](docs/UPDATE.md)　请保留原扩展。
-
-YouTube 整句双语字幕。下载解压后即可加载，无需编译。
-
-需要 **电脑版 Chrome 116+** 和自己的 **DeepSeek API Key**，API 按用量付费。
+YouTube 整句双语字幕 · 电脑版 Chrome 116+ · 自备 DeepSeek API Key，按用量付费。
 
 ## ① 下载并解压
 
-点击上面的下载链接，右键 ZIP 选择“全部解压”。打开解压后的文件夹，找到直接包含 `manifest.json` 的那一层。
+点击上方链接，选择“全部解压”。**首次安装**请保留 `YIHAO-Extension` 文件夹，按下图加载。
+
+**已有插件**可运行 `YIHAO-Updater.exe` 更新。工具未签名，无法运行时直接用同一包里的文件[手动覆盖原目录](docs/UPDATE.md)，无需再次下载。
 
 ![文件夹结构示意：选择直接包含manifest.json的文件夹](docs/assets/install-folder.svg)
 
 ## ② 加载到 Chrome
 
-地址栏输入 `chrome://extensions` → 开启右上角“开发者模式” → 点击左上角“加载…”按钮，选择第①步的文件夹。
+地址栏输入 `chrome://extensions` → 开启右上角“开发者模式” → 点击左上角“加载…”按钮，选择 `YIHAO-Extension` 文件夹。
 
 ![Chrome扩展管理页实拍：先开启开发者模式，再点击加载按钮](docs/assets/chrome-install.png)
 

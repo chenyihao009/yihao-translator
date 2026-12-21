@@ -7,6 +7,12 @@ const manifest=JSON.parse(await fs.readFile(path.join(root,'manifest.json'),'utf
 const pkg=JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8'));
 if(manifest.version!==pkg.version)throw new Error('Version mismatch');
 const readme=await fs.readFile(path.join(root,'README.md'),'utf8');
+const publicZip='https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip';
+for(const name of ['README.md','help.html','docs/INSTALL.md','docs/UPDATE.md','service-worker.js']){
+  const text=await fs.readFile(path.join(root,name),'utf8');
+  if(!text.includes(publicZip)||/\/archive\/refs\/heads\/main\.zip|\/download\/[^\s"')]+\.exe/i.test(text))
+    throw new Error(name+' 需要指向统一安装包。');
+}
 const notes=await fs.readFile(path.join(root,'RELEASE_NOTES.md'),'utf8');
 const latest=notes.match(/^## v([\d.]+) · (\d{4}-\d{2}-\d{2})$/m);
 const intro=readme.split(/^## /m,1)[0];

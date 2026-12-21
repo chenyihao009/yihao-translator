@@ -20,7 +20,7 @@
 </head>
 <body>
   <header class="wrap">
-    <div class="brand"><span class="mark" aria-hidden="true">Y</span><div><strong>YIHAO 翻译器</strong><span class="eyebrow">让每句话完整呈现 · 离线使用教程 · 0.1.13</span></div></div>
+    <div class="brand"><span class="mark" aria-hidden="true">Y</span><div><strong>YIHAO 翻译器</strong><span class="eyebrow">让每句话完整呈现 · 离线使用教程 · 0.1.14</span></div></div>
   </header>
   <main class="wrap">
     <h1>从安装到第一条中文字幕</h1>
@@ -32,13 +32,13 @@
       <h2 id="install-title"><span class="number">1</span>安装到 Chrome</h2>
       <ol>
         <li>把下载的 ZIP <strong>解压</strong>到一个固定文件夹。不要直接在压缩包里操作。</li>
-        <li>打开这个文件夹，确认能直接看到 <code>manifest.json</code>。</li>
+        <li>打开里面的 <strong>YIHAO-Extension</strong> 文件夹，确认能看到 <code>manifest.json</code>。</li>
         <li>在 Chrome 地址栏输入 <code>chrome://extensions</code>，按回车，开启右上角的<strong>开发者模式</strong>。</li>
         <li>点击<strong>加载已解压的扩展程序</strong>，选择第 2 步中直接含有 <code>manifest.json</code> 的文件夹。</li>
         <li>回到已经打开的 YouTube 视频，刷新页面。右侧会出现<strong>YIHAO 翻译器</strong>按钮。</li>
       </ol>
       <div class="tip">选文件夹时，以“里面直接有 <code>manifest.json</code>”为准。不要选择 ZIP 文件，也不要选择更外面的一层文件夹。</div>
-      <figure><img class="folder-image" src="docs/assets/install-folder.svg" alt="选择可直接看到manifest.json的插件文件夹示意图"><figcaption>安装包的插件文件位于根目录，无需寻找 extension 子文件夹。</figcaption></figure>
+      <figure><img class="folder-image" src="docs/assets/install-folder.svg" alt="选择可直接看到manifest.json的插件文件夹示意图"><figcaption>首次安装只需加载 YIHAO-Extension 文件夹。</figcaption></figure>
     </section>
 
     <section id="connect" aria-labelledby="connect-title">
@@ -102,7 +102,7 @@
       <details><summary>5. 密钥保存了，为什么仍然报错？</summary><p>保存成功只说明密钥已存入本浏览器。检查粘贴是否完整、DeepSeek 账户余额和网络是否正常，再根据面板中的错误文字排查。反馈问题时，只提供错误文字，不要提供密钥。</p></details>
     </section>
 
-    <div class="tip" id="update"><strong>更新 YIHAO 翻译器</strong><p><a href="https://github.com/chenyihao009/yihao-translator/archive/refs/heads/main.zip" target="_blank" rel="noopener noreferrer">下载最新 ZIP</a>　<a href="https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Updater.exe" target="_blank" rel="noopener noreferrer">Windows 更新工具</a>　<a href="https://github.com/chenyihao009/yihao-translator/blob/main/RELEASE_NOTES.md" target="_blank" rel="noopener noreferrer">更新日志</a></p>保留原扩展。Windows 可使用更新工具，核对目录后点“备份并更新”。工具未签名，也可直接解压 ZIP，将包含 <code>manifest.json</code> 那一层的内容覆盖到原插件目录。最后在 <code>chrome://extensions</code> 重新加载扩展，再刷新 YouTube。</div>
+    <div class="tip" id="update"><strong>更新 YIHAO 翻译器</strong><p><a href="https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip" target="_blank" rel="noopener noreferrer">下载最新 ZIP</a>　<a href="https://github.com/chenyihao009/yihao-translator/blob/main/RELEASE_NOTES.md" target="_blank" rel="noopener noreferrer">更新日志</a></p>全部解压。Windows 可运行 <code>YIHAO-Updater.exe</code>，核对原目录后点击“备份并更新”。工具未签名，无法运行时，把同一包内 <code>YIHAO-Extension</code> 里的文件和子文件夹复制到原目录并替换。保留原扩展，在 <code>chrome://extensions</code> 重新加载，再刷新 YouTube。面板右下角可查看版本号。</div>
   </main>
   <footer class="wrap"><p>这是随插件提供的离线教程。阅读本页不需要调用翻译 API；只有你主动点击外部链接时才会前往相应网站。</p><div class="footer-links"><a href="https://platform.deepseek.com/" target="_blank" rel="noopener noreferrer">DeepSeek 官方开放平台</a><a href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">YouTube</a><a href="NOTICE.md">许可状态</a></div></footer>
   <script src="help.js"></script>

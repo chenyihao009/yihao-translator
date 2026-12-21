@@ -35,10 +35,6 @@ namespace Yihao {
             var scratch=args[1];
             var update=Update.Open(Path.Combine(scratch,"Backups"));
             var zip=File.ReadAllBytes(args[0]);
-            var exported=Path.Combine(scratch,"export.zip");
-            update.SaveZip(exported);
-            Assert(zip.SequenceEqual(File.ReadAllBytes(exported)),"export mismatch");
-            Refuses(()=>update.SaveZip(exported),"overwrote export");
             zip[42]^=1;
             Refuses(()=>new Update(zip,scratch),"bad archive accepted");
             string manifest;
@@ -74,6 +70,13 @@ namespace Yihao {
                 !File.Exists(Path.Combine(root,"core.js"))&&Update.Inspect(root).Version==installed.Version,"rollback");
             var backup=update.Apply(installed);
             Assert(Update.Inspect(root).Version==update.Version,"update");
+            using(var archive=new ZipArchive(File.OpenRead(args[0]),ZipArchiveMode.Read))
+                foreach(var entry in archive.Entries)
+                    using(var stream=entry.Open())
+                    using(var copy=new MemoryStream()) {
+                        stream.CopyTo(copy);
+                        Assert(copy.ToArray().SequenceEqual(File.ReadAllBytes(Path.Combine(root,entry.FullName))),"manual file mismatch");
+                    }
             Assert(File.ReadAllText(Path.Combine(backup,"content.js"))=="previous","backup");
             Assert(File.ReadAllText(Path.Combine(root,"personal.txt"))=="untouched","unrelated file");
             Assert(!File.Exists(Path.Combine(backup,"personal.txt")),"unrelated backup");
