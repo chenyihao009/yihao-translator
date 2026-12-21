@@ -13,7 +13,7 @@ RUNTIME=['manifest.json','content.js','core.js','caption-source.js','numbers.js'
          'worker.js','review.js','recovery.js','translation-text.js','offscreen.html','offscreen.js','settings.html','settings.js','sentence-prompt.txt','subtitle-rules.txt','review-prompt.txt','help.html','help.js']
 DOCS=['docs/INSTALL.md','docs/API_KEY.md','docs/FAQ.md','docs/UPDATE.md','docs/PRIVACY.md',
       'docs/PUBLISH_GITHUB.md','docs/DEVELOPMENT.md','docs/字幕规范.md',
-      'docs/assets/main-panel.png','docs/assets/subtitle-style.png','docs/assets/bilingual-preview.png',
+      'docs/assets/main-panel.png','docs/assets/quick-translation.png','docs/assets/subtitle-style.png','docs/assets/bilingual-preview.png',
       'docs/assets/install-folder.svg','docs/assets/subtitle-details-main.png','docs/assets/subtitle-details-source.png',
       'docs/assets/bilingual-no-background.png','docs/assets/settings-page.png','docs/assets/chrome-install.png']
 COMMON=RUNTIME+DOCS+['README.md','NOTICE.md','RELEASE_NOTES.md','samples/demo.en.srt','samples/README.md','开始使用.txt']

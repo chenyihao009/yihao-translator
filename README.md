@@ -1,8 +1,8 @@
 # [⬇ 下载 YIHAO 翻译器（ZIP）](https://github.com/chenyihao009/yihao-translator/archive/refs/heads/main.zip)
 
-**最新版本 v0.1.11** · 2026-12-21 · [如何更新](docs/UPDATE.md)
+**最新版本 v0.1.12** · 2026-12-21 · [如何更新](docs/UPDATE.md)
 
-修复了部分视频因音乐、掌声等字幕提示而中断翻译的问题。个别片段缺少译文时，插件会自动补译一次。
+**快速翻译** 已移到主面板，点开就能调整开关和时长上限。
 
 YouTube 整句双语字幕。下载解压后即可加载，无需编译。
 
@@ -32,7 +32,7 @@ YouTube 整句双语字幕。下载解压后即可加载，无需编译。
 
 打开有旧字幕的视频时，插件会在前台自动检查一次。疑似粘连、过长或残缺的片段可能调用 DeepSeek，按用量计费。
 
-![YIHAO翻译器面板：开始翻译、启用翻译总开关与字幕样式](docs/assets/main-panel.png)
+![YIHAO翻译器面板：开始翻译、字幕样式、快速翻译和更多选项](docs/assets/main-panel.png)
 
 测试版：自动获取字幕仍在验证，失败时可[导入原字幕](docs/INSTALL.md#自动获取失败时导入对应字幕)；无字幕视频暂不支持。
 

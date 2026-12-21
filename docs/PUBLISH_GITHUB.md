@@ -6,8 +6,8 @@
 
 | 文件 | 用来做什么 |
 |---|---|
-| `YIHAO-Translator-GitHub-v0.1.11.zip` | 解压后，把里面的源码和教程上传到GitHub仓库。 |
-| `YIHAO-Translator-v0.1.11.zip` | 原样作为Release附件发布，给用户下载安装。 |
+| `YIHAO-Translator-GitHub-v0.1.12.zip` | 解压后，把里面的源码和教程上传到GitHub仓库。 |
+| `YIHAO-Translator-v0.1.12.zip` | 原样作为Release附件发布，给用户下载安装。 |
 
 两份都不含你的密钥。**不要上传原来的整个工作文件夹**，其中可能有个人配置和实验资料。
 
@@ -25,7 +25,7 @@
 2. 打开解压目录，直到同时能看到 `README.md`、`manifest.json`、`content.js`、`docs` 等文件。
 3. 回到GitHub空仓库，点击 **uploading an existing file**；已有文件的仓库可点 **Add file → Upload files**。
 4. 将这层目录中的**所有文件和子文件夹**拖入网页，包括 `.github`、`.gitignore`、`NOTICE.md`，保留目录结构。不要拖外面那层总文件夹，也不要只上传ZIP。
-5. 等文件列表出现，提交说明填 `上传0.1.11测试版与中文教程`，点击 **Commit changes**。
+5. 等文件列表出现，提交说明填 `上传0.1.12测试版与中文教程`，点击 **Commit changes**。
 6. 提交后，仓库首页应直接显示 `README.md` 和 `manifest.json`，README下面能正常显示图片与教程链接。如果首页只有一个总文件夹，说明多套了一层。
 
 GitHub网页一次最多上传100个文件、单个文件最多25MiB；本项目已按小体积、少文件整理，通常一次即可上传。官方步骤见[上传文件](https://docs.github.com/en/repositories/working-with-files/managing-files/adding-a-file-to-a-repository)。
@@ -33,21 +33,21 @@ GitHub网页一次最多上传100个文件、单个文件最多25MiB；本项目
 ## 第三步：给普通用户发布安装附件
 
 1. 在仓库首页找到 **Releases**，点击 **Draft a new release**。
-2. 新建标签 **v0.1.11**，Target选包含你刚才文件的分支。
-3. 标题填 `v0.1.11 · YIHAO 翻译器测试版`。
+2. 新建标签 **v0.1.12**，Target选包含你刚才文件的分支。
+3. 标题填 `v0.1.12 · YIHAO 翻译器测试版`。
 4. 标题填好后，在描述框粘贴下面的简短说明（只复制本次版本，不必粘贴全部历史）：
 
    ```markdown
    2026-12-21
 
-   - 修复部分视频遇到「音乐」「掌声」等字幕提示时，翻译中途停止的问题。
-   - 个别片段没有译文时，插件会自动补译一次，保留已完成的部分。
+   - “快速翻译”移到主面板，位于“字幕样式”和“更多选项”之间。
+   - 展开即可调整开关和时长上限，保留之前的设置。
 
-   覆盖原插件目录，在 chrome://extensions 重新加载，刷新 YouTube 后点击“继续翻译”。补译按 DeepSeek API 用量计费。
+   覆盖原插件目录，在 chrome://extensions 重新加载插件，再刷新 YouTube。
    ```
 
    以后每次发布只需更新版本号、日期和几条修复点。完整历史放在 [更新日志](../RELEASE_NOTES.md)。
-5. 把**用户安装包** `YIHAO-Translator-v0.1.11.zip` 拖进附件区域。不是GitHub源码包，也不是包含你个人资料的文件夹。
+5. 把**用户安装包** `YIHAO-Translator-v0.1.12.zip` 拖进附件区域。不是GitHub源码包，也不是包含你个人资料的文件夹。
 6. 建议勾选 **This is a pre-release**，因为自动获取字幕仍在验证。检查附件、说明和版本号，再点击 **Publish release**。
 
 发布后，你会看到自己上传的ZIP，以及GitHub自动生成的Source code附件。教程中请引导普通用户优先下载你上传的ZIP。

@@ -47,13 +47,18 @@
       #status{margin-top:12px}#message{font-size:12px;color:#b9c9bd;margin:0;overflow-wrap:anywhere}#status.error #message{color:#efd0b3}#statusActions{display:flex;gap:12px;align-items:center;margin-top:5px}
       .link{padding:0;border:0;border-radius:2px;color:#bdd1c2;background:transparent;font-size:12px}.link:hover{background:transparent;color:white;text-decoration:underline}
       #progress{display:block;width:100%;height:4px;margin:10px 0 0;accent-color:#c5e2c9}
-      details{border-top:1px solid #344239;margin-top:15px}details+details{margin-top:0}summary{list-style:none;display:flex;align-items:center;justify-content:space-between;padding:12px 0;color:#b8c8bd;font-size:12px;user-select:none}summary::-webkit-details-marker{display:none}summary::after{content:'⌄';font-size:15px;color:#899e8f}details[open]>summary::after{transform:rotate(180deg)}
+      details{border-top:1px solid #344239;margin-top:15px}details+details{margin-top:0}summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:12px 0;color:#b8c8bd;font-size:12px;user-select:none}summary::-webkit-details-marker{display:none}
+      summary:hover,details[open]>summary{color:#edf1ee}summary::after{content:'';width:6px;height:6px;margin-right:3px;border:solid #9bb2a1;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}details[open]>summary::after{transform:translateY(1px) rotate(225deg)}
       .sectionBody{padding:0 0 14px}.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:12px}.row label{display:flex;gap:8px;align-items:center}.row select{background:#27382e;color:#edf1ee;border:1px solid #435249;border-radius:6px;padding:5px;max-width:150px}input[type=checkbox],input[type=range]{accent-color:#c5e2c9}input[type=range]{width:130px}output{color:#95aa9b;font-size:11px}
       .labelWithValue{display:flex;gap:6px;align-items:baseline}.preview{background:var(--caption-bg,#000a);border-radius:8px;padding:12px 8px;text-align:center;font-size:20px;line-height:1.4}.preview .primary{color:var(--main-color,#fff);font-weight:var(--main-weight,600);text-shadow:var(--main-shadow,${PRIMARY_SHADOW})}.preview .secondary{font-size:var(--source-scale,.6em);font-weight:var(--source-weight,400);color:var(--source-color,#c6cbd0);text-shadow:var(--source-shadow,${SECONDARY_SHADOW});margin-top:4px}.hint{color:#8fa595;font-size:11px;margin:7px 0 0;line-height:1.5}
       .downloads{display:flex;gap:8px;margin-top:14px}.downloads button{flex:1;font-size:12px;padding:7px}.downloads button:disabled{opacity:.45}.tools{display:flex;justify-content:space-between;margin-top:14px}.tools button{font-size:12px}#file{display:none}#notes{font-size:11px;color:#c6c3a5;margin:10px 0 0;max-height:74px;overflow:auto}
       #customize{width:100%;margin-top:14px;font-size:12px}dialog{width:350px;max-width:calc(100vw - 28px);max-height:85vh;overflow:auto;padding:20px;border:1px solid #4c6153;border-radius:14px;background:#19251e;color:#edf1ee;box-shadow:0 18px 60px #0008}dialog::backdrop{background:#0007}.tabs{display:flex;gap:6px;margin:16px 0}.tabs button{flex:1;font-size:12px;background:#25362b;color:#b9c9bd}.tabs button[aria-selected=true]{background:#c5e2c9;color:#193021;border-color:#c5e2c9}.dialogActions{display:flex;justify-content:space-between;align-items:center;margin-top:22px}.dialogActions .done{background:#c5e2c9;color:#193021;border:0}.color{width:46px;height:28px;border:1px solid #506456;border-radius:5px;background:none;padding:2px;cursor:pointer}
-      #advancedOptions .row{margin-top:4px}#advancedOptions .hint{margin-top:8px;color:#a5b8aa}
-      #quickLimit{margin-top:12px}#quickMinutesValue{font-size:12px;color:#c5e2c9}#quickMinutes{width:124px;margin:0}
+      #advancedOptions .row{margin-top:4px}#advancedOptions .hint,#quickHint{margin-top:8px;color:#a5b8aa}
+      #quickHint{white-space:pre-line}
+      #quickOptions .toggle{justify-content:space-between;color:inherit;font-size:12px;min-height:24px}
+      #quickLimit{display:grid;grid-template-columns:auto minmax(0,1fr) 4em;gap:14px;margin-top:9px}
+      #quickMinutesValue{font-size:12px;font-variant-numeric:tabular-nums;text-align:right;color:#c5e2c9}
+      #quickMinutes{width:100%;min-width:0;margin:0;cursor:pointer}
       dialog{pointer-events:auto}
     `;root.append(style);
     const launcher=element('button','YIHAO 翻译器',{id:'launcher','aria-label':'打开YIHAO翻译器控制面板'});
@@ -100,6 +105,20 @@
     const customize=element('button','调整字幕样式',{id:'customize'});customize.onclick=()=>root.querySelector('#styleDialog').showModal();
     styleBody.append(customize);styleOptions.append(styleBody);panel.append(styleOptions);
 
+    const quickOptions=makeSection('quickOptions','快速翻译'),quickBody=element('div','',{class:'sectionBody'});
+    const fastToggle=element('label','短视频快速翻译',{class:'toggle',for:'quickEnabled'});
+    const fast=element('input','',{id:'quickEnabled',type:'checkbox',role:'switch','aria-describedby':'quickHint'});
+    fast.onchange=()=>saveSettings({quickEnabled:fast.checked}).catch(showError);
+    fastToggle.append(fast);
+    const limit=element('div','',{class:'row',id:'quickLimit'});
+    const minutes=element('input','',{id:'quickMinutes',type:'range',min:'1',max:'15',step:'1','aria-label':'快速翻译时长上限（分钟）'});
+    const value=element('output','',{id:'quickMinutesValue',for:'quickMinutes'});
+    minutes.oninput=()=>{settingsRevision++;settings.quickMinutes=Number(minutes.value);render();};
+    minutes.onchange=()=>saveSettings({quickMinutes:Number(minutes.value)}).catch(showError);
+    limit.append(element('label','时长上限',{for:'quickMinutes'}),minutes,value);
+    quickBody.append(fastToggle,limit,element('p','',{id:'quickHint',class:'hint'}));
+    quickOptions.append(quickBody);panel.append(quickOptions);
+
     const moreOptions=makeSection('moreOptions','更多选项'),moreBody=element('div','',{class:'sectionBody'});
     const languageRow=element('div','',{class:'row'});languageRow.append(element('label','原字幕语言',{for:'language'}));
     const language=element('select','',{id:'language'});
@@ -111,18 +130,7 @@
     for(const [bilingual,label]of [[true,'下载双语字幕'],[false,'下载中文字幕']]){
       const button=element('button',label,{'data-download':'true'});button.onclick=()=>ask({type:'download',bilingual}).catch(showError);downloads.append(button);
     }moreBody.append(downloads);
-    const advanced=makeSection('advancedOptions','高级设置');
-    const fastRow=element('div','',{class:'row'}),fast=element('input','',{id:'quickEnabled',type:'checkbox',role:'switch','aria-label':'短视频快速翻译'});
-    fast.onchange=()=>saveSettings({quickEnabled:fast.checked}).catch(showError);
-    const fastToggle=element('label','',{class:'toggle'});fastToggle.append(fast);
-    fastRow.append(element('label','短视频快速翻译',{for:'quickEnabled'}),fastToggle);
-    const limit=element('div','',{class:'row',id:'quickLimit'});
-    const minutes=element('input','',{id:'quickMinutes',type:'range',min:'1',max:'15',step:'1','aria-label':'快速翻译时长上限（分钟）'});
-    const value=element('output','',{id:'quickMinutesValue',for:'quickMinutes'});
-    minutes.oninput=()=>{settingsRevision++;settings.quickMinutes=Number(minutes.value);render();};
-    minutes.onchange=()=>saveSettings({quickMinutes:Number(minutes.value)}).catch(showError);
-    limit.append(element('label','时长上限',{for:'quickMinutes'}),minutes,value);
-    advanced.append(fastRow,limit,element('p','',{id:'quickHint',class:'hint'}));const updates=element('div','',{class:'row'});updates.style.marginTop='16px';
+    const advanced=makeSection('advancedOptions','高级设置'),updates=element('div','',{class:'row'});
     const updateToggle=element('label','',{class:'toggle'}),hints=element('input','',{type:'checkbox',id:'updateHints',role:'switch','aria-label':'新版提醒'});
     hints.onchange=()=>saveSettings({updateHints:hints.checked}).then(checkUpdate).catch(showError);
     updateToggle.append(hints);updates.append(element('label','新版提醒',{for:'updateHints'}),updateToggle);
@@ -200,9 +208,10 @@
     root.querySelector('#quickEnabled').checked=settings.quickEnabled;
     root.querySelector('#quickLimit').hidden=!settings.quickEnabled;
     root.querySelector('#quickMinutes').value=settings.quickMinutes;
+    root.querySelector('#quickMinutes').setAttribute('aria-valuetext',settings.quickMinutes+' 分钟');
     root.querySelector('#quickMinutesValue').value=settings.quickMinutes+' 分钟';
     root.querySelector('#quickHint').textContent=settings.quickEnabled?
-      '上限内直接翻译，有疑点再审校。较长视频先通读全文。仅对新任务生效。':
+      '上限内直接翻译，有疑点再审校。\n超过上限先通读全文。仅对新任务生效。':
       '所有新任务都会先通读全文，再逐批翻译和审校。';
     const menu=root.querySelector('#language'),meta=state?.metadata;
     if(!Array.from(menu.options).some(opt=>opt.value===settings.language))
