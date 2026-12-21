@@ -6,8 +6,8 @@
 
 | 文件 | 用来做什么 |
 |---|---|
-| `YIHAO-Translator-GitHub-v0.1.10.zip` | 解压后，把里面的源码和教程上传到GitHub仓库。 |
-| `YIHAO-Translator-v0.1.10.zip` | 原样作为Release附件发布，给用户下载安装。 |
+| `YIHAO-Translator-GitHub-v0.1.11.zip` | 解压后，把里面的源码和教程上传到GitHub仓库。 |
+| `YIHAO-Translator-v0.1.11.zip` | 原样作为Release附件发布，给用户下载安装。 |
 
 两份都不含你的密钥。**不要上传原来的整个工作文件夹**，其中可能有个人配置和实验资料。
 
@@ -25,7 +25,7 @@
 2. 打开解压目录，直到同时能看到 `README.md`、`manifest.json`、`content.js`、`docs` 等文件。
 3. 回到GitHub空仓库，点击 **uploading an existing file**；已有文件的仓库可点 **Add file → Upload files**。
 4. 将这层目录中的**所有文件和子文件夹**拖入网页，包括 `.github`、`.gitignore`、`NOTICE.md`，保留目录结构。不要拖外面那层总文件夹，也不要只上传ZIP。
-5. 等文件列表出现，提交说明填 `上传0.1.10测试版与中文教程`，点击 **Commit changes**。
+5. 等文件列表出现，提交说明填 `上传0.1.11测试版与中文教程`，点击 **Commit changes**。
 6. 提交后，仓库首页应直接显示 `README.md` 和 `manifest.json`，README下面能正常显示图片与教程链接。如果首页只有一个总文件夹，说明多套了一层。
 
 GitHub网页一次最多上传100个文件、单个文件最多25MiB；本项目已按小体积、少文件整理，通常一次即可上传。官方步骤见[上传文件](https://docs.github.com/en/repositories/working-with-files/managing-files/adding-a-file-to-a-repository)。
@@ -33,26 +33,21 @@ GitHub网页一次最多上传100个文件、单个文件最多25MiB；本项目
 ## 第三步：给普通用户发布安装附件
 
 1. 在仓库首页找到 **Releases**，点击 **Draft a new release**。
-2. 新建标签 **v0.1.10**，Target选包含你刚才文件的分支。
-3. 标题填 `v0.1.10 · YIHAO 翻译器测试版`。
+2. 新建标签 **v0.1.11**，Target选包含你刚才文件的分支。
+3. 标题填 `v0.1.11 · YIHAO 翻译器测试版`。
 4. 标题填好后，在描述框粘贴下面的简短说明（只复制本次版本，不必粘贴全部历史）：
 
    ```markdown
-   更新日期：2026-12-21
+   2026-12-21
 
-   - 3 分钟以内的视频默认快速翻译，可在高级设置中调整或关闭。
-   - 改进日语等多语言字幕的选择和断句，修复部分字幕提前消失的问题。
-   - 已有字幕自动检查断句，无需手动确认。
-   - 打开面板即可收到新版提醒，点击查看下载与更新步骤。
+   - 修复部分视频遇到「音乐」「掌声」等字幕提示时，翻译中途停止的问题。
+   - 个别片段没有译文时，插件会自动补译一次，保留已完成的部分。
 
-   打开有旧字幕的视频时，插件会在前台自动检查一次。疑似粘连、过长或残缺的片段可能调用 DeepSeek，按用量计费。
-
-   更新方式：覆盖原插件目录，重新加载插件，再刷新 YouTube。
-   密钥与字幕样式保留，无需清空缓存。
+   覆盖原插件目录，在 chrome://extensions 重新加载，刷新 YouTube 后点击“继续翻译”。补译按 DeepSeek API 用量计费。
    ```
 
    以后每次发布只需更新版本号、日期和几条修复点。完整历史放在 [更新日志](../RELEASE_NOTES.md)。
-5. 把**用户安装包** `YIHAO-Translator-v0.1.10.zip` 拖进附件区域。不是GitHub源码包，也不是包含你个人资料的文件夹。
+5. 把**用户安装包** `YIHAO-Translator-v0.1.11.zip` 拖进附件区域。不是GitHub源码包，也不是包含你个人资料的文件夹。
 6. 建议勾选 **This is a pre-release**，因为自动获取字幕仍在验证。检查附件、说明和版本号，再点击 **Publish release**。
 
 发布后，你会看到自己上传的ZIP，以及GitHub自动生成的Source code附件。教程中请引导普通用户优先下载你上传的ZIP。
@@ -73,6 +68,6 @@ GitHub网页一次最多上传100个文件、单个文件最多25MiB；本项目
 
 ## 以后更新
 
-修改代码后更新 `manifest.json` 的版本号，重新打包，创建新的标签和Release。不要把新代码套上旧版本号给用户。普通用户按[更新教程](UPDATE.md)覆盖原来的已加载目录。
+修改代码后，同步递增 manifest.json 和 package.json 的版本号。在 README 下载标题下只保留最新版本、日期和一句更新摘要，完整历史留在 RELEASE_NOTES.md。运行 node scripts/check.mjs 和 node --test，检查通过后重新打包并发布新版本。不要把新代码套上旧版本号给用户。普通用户按[更新教程](UPDATE.md)覆盖原来的已加载目录。
 
 维护者可用 `python scripts/package.py` 重新制作两份ZIP；只有重新打包的人需要Python，安装使用插件的人不需要。也可继续让协作者帮你打包，无需先学习命令行。

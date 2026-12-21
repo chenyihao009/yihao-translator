@@ -342,3 +342,58 @@ test('stopped quick job reuses compact response on resume and does not fall into
   h.enable();h.start();const state=await h.terminal();
   assert.equal(state.status,'complete');assert.equal(state.quick,true);assert.equal(h.requests.length,1);await h.settle();
 });
+
+async function forceFixed(h,translations=[]){
+  h.start();(await h.request(0)).finish(PLAN);
+  (await h.request(1)).finish({segments:[]});(await h.request(2)).finish({segments:[]});
+  (await h.request(3)).finish({translations});
+}
+
+test('a music prefix in plain fallback no longer pauses an entire video',async()=>{
+  const h=harness('[music] composite the shot');await forceFixed(h);
+  (await h.request(4)).finish(null,{content:'[音乐] 合成画面。'});
+  const check=await h.request(5);assert.equal(check.data.task,'subtitle_review');check.finish(keep);
+  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.consumed,4);
+  assert.equal(state.cues[0].source,'[music] composite the shot');assert.equal(state.cues[0].zh,'【音乐】 合成画面。');
+  await h.settle();
+});
+
+test('pure music can finish locally after malformed grouped output, without plain retries',async()=>{
+  const h=harness('[music]');await forceFixed(h);
+  const check=await h.request(4);assert.equal(check.data.task,'subtitle_review');check.finish(keep);
+  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues[0].zh,'【音乐】');
+  assert.equal(h.requests.length,5);await h.settle();
+});
+
+test('only the missing span is retried in JSON when the single reply was empty',async()=>{
+  const h=harness(Array(50).fill('alpha').join(' '));await forceFixed(h,[{chunk_id:1,zh:'保留第一段。'},{chunk_id:2,zh:''}]);
+  const single=await h.request(4);assert.equal(single.data.source.split(' ').length,14);
+  single.finish(null,{content:' '});
+  const fix=await h.request(5);assert.equal(fix.data.source,single.data.source);
+  assert.equal(fix.data.task,'recover_translation');assert.equal(fix.body.thinking.type,'disabled');
+  assert.equal(fix.body.response_format.type,'json_object');fix.finish({zh:'补上第二段。'});
+  (await h.request(6)).finish(keep);
+  const state=await h.terminal();assert.equal(state.status,'complete');
+  assert.deepEqual(state.cues.map(c=>[c.first_word_id,c.last_word_id,c.zh]),[[1,36,'保留第一段。'],[37,50,'补上第二段。']]);
+  await h.settle();
+});
+
+test('a failed final repair never loops or caches garbage, and resume can complete',async()=>{
+  const h=harness('Hello again');await forceFixed(h);
+  (await h.request(4)).finish(null,{content:'[音乐] {"segments":['});
+  (await h.request(5)).finish({zh:'[音乐]'});
+  const partial=await h.terminal();assert.equal(partial.status,'failed');assert.equal(partial.cues.length,0);
+  assert.equal(h.requests.length,6);assert(![...h.records.keys()].some(k=>k.includes(':single:')));
+  await h.settle();h.start();
+  (await h.request(6)).finish(null,{content:'大家好。'});
+  (await h.request(7)).finish(keep);
+  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues[0].zh,'大家好。');
+  await h.settle();
+});
+
+test('disabling the extension before an unusable single response blocks extra requests',async()=>{
+  const h=harness();await forceFixed(h);const single=await h.request(4);
+  await h.disable();single.finish(null,{content:''});
+  const state=await h.terminal();assert.equal(state.status,'cancelled');assert.equal(h.requests.length,5);
+  await h.settle();
+});

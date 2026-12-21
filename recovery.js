@@ -1,6 +1,6 @@
 import {validateSegments,normalized,sentenceCount,joinWords} from './core.js';
 import {validateNumbers} from './numbers.js';
-import {cleanTranslation} from './translation-text.js';
+import {cleanTranslation,soundCaption} from './translation-text.js';
 
 function structural(message){const error=new Error(message);error.code='SUBTITLE_STRUCTURE';return error;}
 export function readabilityIssues(cues){
@@ -20,16 +20,19 @@ export function readabilityIssues(cues){
   });
 }
 function text(value){return typeof value==='string'?value.replace(/\r?\n/g,' ').replace(/\s+/g,' ').trim():'';}
-function endSentence(value){
+function endSentence(value,source){
+  const sound=soundCaption(source);
+  if(sound)return sound;
   let result;
   try{result=text(cleanTranslation(value)).replace(/-->/g,'→');}catch{throw structural('片段需要重新生成中文译文。');}
+  if(soundCaption(result))throw structural('声音标记后缺少对白译文。');
   if(!result)return '';
   result=result.replace(/([.!?])([”」』）)\]】"’']*)$/,(_,mark,close)=>({'.':'。','!':'！','?':'？'}[mark])+close);
   if(!/[。？！…][”」』）)\]】"’']*$/.test(result))result=result.replace(/[，,；;：:—-]+$/,'')+'。';
   return result;
 }
 function cueFor(item,span){
-  const source=joinWords(span),en=text(item.en),zh=endSentence(item.zh);
+  const source=joinWords(span),en=text(item.en),zh=endSentence(item.zh,source);
   if(!zh)throw structural('片段没有可用译文。');
   const numeric=validateNumbers(source,zh);
   const notes=[...(Array.isArray(item.notes)?item.notes.filter(note=>typeof note==='string'):[]),...numeric.notes,...numeric.errors];
@@ -83,8 +86,8 @@ export function recoverFixedTranslations(output,chunks){
   }
   if(!chunks.length||items.length!==chunks.length)throw structural('部分片段还没有译文。');
   const cues=chunks.map(chunk=>{
-    const item=byId.get(chunk.chunk_id);if(!text(item?.zh))throw structural('部分片段还没有译文。');
-    const zh=endSentence(item.zh),numeric=validateNumbers(chunk.source,zh);
+    const item=byId.get(chunk.chunk_id);if(!item)throw structural('部分片段还没有译文。');
+    const zh=endSentence(item.zh,chunk.source),numeric=validateNumbers(chunk.source,zh);
     return {first_word_id:chunk.first_word_id,last_word_id:chunk.last_word_id,start_ms:chunk.start_ms,end_ms:chunk.end_ms,
       source:chunk.source,zh,notes:[...new Set([...numeric.notes,...numeric.errors])].slice(0,20),recovered:true};
   });

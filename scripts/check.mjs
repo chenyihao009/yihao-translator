@@ -6,6 +6,16 @@ const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const manifest=JSON.parse(await fs.readFile(path.join(root,'manifest.json'),'utf8'));
 const pkg=JSON.parse(await fs.readFile(path.join(root,'package.json'),'utf8'));
 if(manifest.version!==pkg.version)throw new Error('Version mismatch');
+const readme=await fs.readFile(path.join(root,'README.md'),'utf8');
+const notes=await fs.readFile(path.join(root,'RELEASE_NOTES.md'),'utf8');
+const latest=notes.match(/^## v([\d.]+) · (\d{4}-\d{2}-\d{2})$/m);
+const intro=readme.split(/^## /m,1)[0];
+const versions=intro.match(/\bv\d+\.\d+\.\d+(?:\.\d+)?\b/g)||[];
+const firstParagraph=intro.trim().split(/\r?\n\s*\r?\n/)[1]||'';
+if(!latest||latest[1]!==manifest.version||versions.length!==1||
+   !firstParagraph.startsWith('**最新版本 v'+manifest.version+'** · '+latest[2])){
+  throw new Error('请在 README 下载链接下只展示最新版，并核对更新日志首条的版本和日期。');
+}
 for(const name of (await fs.readdir(root)).filter(name=>name.endsWith('.js'))){
   execFileSync(process.execPath,['--check',path.join(root,name)],{stdio:'pipe'});
 }

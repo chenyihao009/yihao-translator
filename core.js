@@ -1,5 +1,5 @@
 import {validateNumbers} from './numbers.js';
-import {cleanTranslation} from './translation-text.js';
+import {cleanTranslation,soundCaption} from './translation-text.js';
 import {joinWords} from './caption-source.js';
 export {wordsFromJson3,joinWords} from './caption-source.js';
 // Independent of word indexing. Existing translations stay usable across upgrades.
@@ -75,14 +75,15 @@ export function validateSegments(output, words, isFinal) {
     const first = item.first_word_id, last = item.last_word_id;
     if (!Number.isInteger(first) || !Number.isInteger(last) || first !== next || last < first || !map.has(last)) throw new Error('分句编号不连续、重叠或越界。');
     if (typeof item.zh !== 'string' || typeof item.en !== 'string') throw new Error('字幕正文缺失。');
-    const zh = normalizeSentenceEnd(item.zh), en = item.en.trim();
-    if(!zh||!en)throw new Error('字幕正文缺失。');
+    const en = item.en.trim();
     const span=Array.from({length:last-first+1},(_,i)=>map.get(first+i));
     const original=joinWords(span);
+    const sound=soundCaption(original),zh=sound||normalizeSentenceEnd(item.zh);
+    if(!zh||!en||(!sound&&soundCaption(zh)))throw new Error('字幕正文缺失。');
     if (normalized(original) !== normalized(en)) throw new Error('模型改写了原文单词或数字。');
     const numeric=validateNumbers(original,zh);
     if(!numeric.ok)throw new Error(numeric.errors[0]);
-    if (!/[。？！][”」』）)\]】"’']*$/.test(zh)) throw new Error('字幕不是以完整句末标点结束。');
+    if (!sound&&!/[。？！][”」』）)\]】"’']*$/.test(zh)) throw new Error('字幕不是以完整句末标点结束。');
     if (sentenceCount(zh)>1) throw new Error('一条字幕混入了多个句子。');
     if (zh.includes('-->') || /\n\s*\n/.test(zh)) throw new Error('字幕格式非法。');
     next = last + 1;

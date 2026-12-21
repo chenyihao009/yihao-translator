@@ -31,3 +31,39 @@ test('unrecoverable cached structures resume from the first affected cue',()=>{
   const job={status:'complete',consumed:12,progress:100,pendingDraft:{},quality:{complete:true},cues:[{last_word_id:6,zh:'前面的译文。'},{first_word_id:7,last_word_id:12,zh:'{"segments":['}]};
   const fixed=repairCachedJob(job);assert.equal(fixed.status,'paused');assert.equal(fixed.consumed,6);assert.equal(fixed.cues.length,1);assert.equal(fixed.pendingDraft,undefined);
 });
+
+test('known sound labels preserve dialogue and do not invalidate previously completed subtitles',()=>{
+  for(const [value,want] of [
+    ['[music]','【音乐】'],['[音乐] 先合成画面。','【音乐】 先合成画面。'],
+    ['[Applause] [笑声] 谢谢。','【掌声】【笑声】 谢谢。'],
+    ['【音乐】。','【音乐】'],['[音效]开门了。','【音效】 开门了。']
+  ]){
+    assert.equal(cleanTranslation(value),want);
+    assert.equal(cleanTranslation(want),want);
+    const job=repairCachedJob({status:'complete',consumed:9,cues:[{start_ms:7220,end_ms:8000,zh:value}]});
+    assert.equal(job.status,'complete');assert.equal(job.consumed,9);
+    assert.equal(job.cues[0].start_ms,7220);assert.equal(job.cues[0].zh,want);
+    assert.equal(repairCachedJob(job),job);
+  }
+});
+
+test('sound labels do not let JSON, broken arrays or code blocks reach the player',()=>{
+  for(const payload of ['["原文"]','[{"zh":"坏数据"}]', '{"other":true}', '{"segments":[','[未闭合', '```json\n{}\n```']){
+    for(const prefix of ['','[音乐] ','【音乐】[笑声] '])assert.throws(()=>cleanTranslation(prefix+payload));
+  }
+  for(const key of ['translation','translated_text','zh-CN','zh_CN']){
+    assert.equal(cleanTranslation(JSON.stringify({[key]:'[音乐] 继续。'})),'【音乐】 继续。');
+    assert.throws(()=>cleanTranslation(JSON.stringify({[key]:'[音乐] {"notes":[]}'})));
+  }
+});
+
+test('standalone effects stay on their own times and cannot substitute for spoken text',()=>{
+  const words=[{id:1,text:'[music]',start_ms:7220,end_ms:7800},{id:2,text:'Hello.',start_ms:7800,end_ms:8600}];
+  const segments=[{first_word_id:1,last_word_id:1,en:'[music]',zh:''},
+    {first_word_id:2,last_word_id:2,en:'Hello.',zh:'你好。'}];
+  const result=recoverSegments({consumed_through:2,segments},words,true);
+  assert.equal(result.cues[0].zh,'【音乐】');assert.equal(result.cues[0].end_ms,7800);
+  assert.match(srt(result.cues,true),/【音乐】\n\[music\]/);
+  segments[1].zh='[音乐]。';
+  assert.throws(()=>recoverSegments({consumed_through:2,segments},words,true),{code:'SUBTITLE_STRUCTURE'});
+});
