@@ -15,16 +15,22 @@ for(const name of ['README.md','help.html','docs/INSTALL.md','docs/UPDATE.md','s
 }
 const notes=await fs.readFile(path.join(root,'RELEASE_NOTES.md'),'utf8');
 const latest=notes.match(/^## v([\d.]+) · (\d{4}-\d{2}-\d{2})$/m);
-const intro=readme.split(/^## /m,1)[0];
+const intro=readme.split(/^---\s*$/m,1)[0];
 const versions=intro.match(/\bv\d+\.\d+\.\d+(?:\.\d+)?\b/g)||[];
-const firstParagraph=intro.trim().split(/\r?\n\s*\r?\n/)[1]||'';
+const banner='docs/assets/download.svg';
+await fs.access(path.join(root,banner));
+if(!intro.startsWith('[![')||!intro.split('\n')[0].includes(']('+banner+')]('+publicZip+')')){
+  throw new Error('首页顶部的下载按钮必须指向最新版统一 ZIP。');
+}
+const points=intro.match(/^- .+$/gm)||[];
+if(points.length<1||points.length>3)throw new Error('首页保留 1 至 3 条简短更新，详细步骤放在图文教程中。');
 const tutorial='https://chenyihao009.github.io/yihao-translator/';
-const videos=intro.trim().split(/\r?\n\s*\r?\n/)[2]||'';
+const videos=readme.split(/\r?\n/).find(line=>line.includes(']('+tutorial+')'))||'';
 if(!videos.includes(']('+tutorial+')')||!videos.includes(']('+tutorial+'?video=settings)')){
   throw new Error('请在 README 最新版本下保留新手教程和设置更新视频链接。');
 }
 if(!latest||latest[1]!==manifest.version||versions.length!==1||
-   !firstParagraph.startsWith('**最新版本 v'+manifest.version+'** · '+latest[2])){
+   versions[0]!=='v'+manifest.version||!intro.includes(latest[2])){
   throw new Error('请在 README 下载链接下只展示最新版，并核对更新日志首条的版本和日期。');
 }
 for(const name of (await fs.readdir(root)).filter(name=>name.endsWith('.js'))){

@@ -17,7 +17,7 @@ RUNTIME=['manifest.json','content.js','core.js','caption-source.js','numbers.js'
 DOCS=['docs/INSTALL.md','docs/API_KEY.md','docs/FAQ.md','docs/UPDATE.md','docs/PRIVACY.md',
       'docs/PUBLISH_GITHUB.md','docs/DEVELOPMENT.md','docs/字幕规范.md',
       'docs/assets/main-panel.png','docs/assets/quick-translation.png','docs/assets/subtitle-style.png','docs/assets/bilingual-preview.png',
-      'docs/assets/install-folder.svg','docs/assets/subtitle-details-main.png','docs/assets/subtitle-details-source.png',
+      'docs/assets/download.svg','docs/assets/install-folder.svg','docs/assets/subtitle-details-main.png','docs/assets/subtitle-details-source.png',
       'docs/assets/bilingual-no-background.png','docs/assets/settings-page.png','docs/assets/chrome-install.png']
 COMMON=RUNTIME+DOCS+['README.md','NOTICE.md','RELEASE_NOTES.md','samples/demo.en.srt','samples/README.md','开始使用.txt']
 SOURCE=COMMON+['scripts/windows/Update.cs','scripts/windows/Window.cs','scripts/windows/app.manifest',
@@ -83,8 +83,8 @@ def bundle(target,version):
 
 def release_notes(version):
     """Reuse the two README video links and only the current changelog entry."""
-    intro=(ROOT/'README.md').read_text(encoding='utf-8').split('\n## ',1)[0]
-    videos=next((line for line in intro.splitlines() if '](https://chenyihao009.github.io/yihao-translator/)' in line),'')
+    readme=(ROOT/'README.md').read_text(encoding='utf-8')
+    videos=next((line for line in readme.splitlines() if '](https://chenyihao009.github.io/yihao-translator/)' in line),'')
     if '](https://chenyihao009.github.io/yihao-translator/?video=settings)' not in videos:
         raise ValueError('请在 README 最新版本下保留两条教程链接。')
     log=(ROOT/'RELEASE_NOTES.md').read_text(encoding='utf-8')

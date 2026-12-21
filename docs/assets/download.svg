@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="176" viewBox="0 0 960 176" role="img" aria-labelledby="title">
+  <title id="title">YIHAO 翻译器 · YouTube 双语字幕 · 下载最新版 ZIP</title>
+  <defs>
+    <linearGradient id="bg" x2="1" y2=".25">
+      <stop stop-color="#f2f7ff"/>
+      <stop offset=".65" stop-color="#e8f1ff"/>
+      <stop offset="1" stop-color="#d7e9ff"/>
+    </linearGradient>
+    <linearGradient id="action" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#1868ef"/>
+      <stop offset="1" stop-color="#0954cb"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="960" height="176" rx="21"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#bg)" d="M0 0h960v176H0z"/>
+    <g fill="none" stroke="#fff" stroke-width="1.6" opacity=".75">
+      <path d="M415 212Q591 171 663 44T872-40"/>
+      <path d="M464 215Q628 168 694 52T906-34"/>
+      <path d="M548 211Q680 156 746 56T953-22"/>
+      <path d="M664 219Q795 158 862 74T1040 7"/>
+    </g>
+  </g>
+  <g transform="translate(42 41)">
+    <rect width="94" height="94" rx="25" fill="#102d50"/>
+    <path d="M26 23l21 24 21-24M47 47v12" fill="none" stroke="#fff" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M25 73h44" fill="none" stroke="#81c9ff" stroke-width="6.5" stroke-linecap="round"/>
+  </g>
+  <g font-family="Arial,'PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif">
+    <text x="163" y="83" fill="#112944" font-weight="700" font-size="45" letter-spacing="-.7">YIHAO 翻译器</text>
+    <text x="165" y="125" fill="#405e7e" font-weight="500" font-size="25">YouTube 整句双语字幕</text>
+    <g transform="translate(584 46)">
+      <rect y="4" width="332" height="84" rx="16" fill="#184eae" opacity=".13"/>
+      <rect width="332" height="84" rx="16" fill="url(#action)"/>
+      <path d="M47 23v25M36 38l11 11 11-11M29 51v6q0 4 4 4h28q4 0 4-4v-6" fill="none" stroke="#fff" stroke-width="4.3" stroke-linejoin="round" stroke-linecap="round"/>
+      <text x="157" y="53" fill="#fff" font-size="30" text-anchor="middle" font-weight="700">下载最新版</text>
+      <path d="M245 25v34" stroke="#fff" stroke-width="1.5" opacity=".47"/>
+      <text x="288" y="51" fill="#fff" font-size="24" text-anchor="middle" font-weight="700" letter-spacing="1">ZIP</text>
+    </g>
+  </g>
+</svg>
