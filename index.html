@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="跟着视频安装 YIHAO 翻译器，配置自己的 DeepSeek 密钥，让 YouTube 同时显示中文和原文。">
+<title>新手安装视频 · YIHAO 翻译器</title>
+<style>
+*{box-sizing:border-box}
+:root{font-family:system-ui,"Microsoft YaHei","PingFang SC",sans-serif;color:#192d26;background:#f7f9f7;--green:#20563f;--muted:#60716a;--border:#dfe6e0}
+body,h1,h2,p{margin:0}
+a{color:var(--green);text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:4px}
+a,button{touch-action:manipulation}
+button{cursor:pointer;color:inherit;font:inherit;border:none;background:none}
+:focus-visible{outline:3px solid #308b66;outline-offset:3px}
+header{background:white;border-bottom:1px solid var(--border)}
+.wrap{width:min(1220px,92%);margin:auto}
+.bar,.brand,.actions,.heading,.get,.chapter,.help,.play,.legend{display:flex;align-items:center}
+.bar,.heading,.help{justify-content:space-between}
+.bar{min-height:78px}
+.brand{gap:10px;font-size:19px;font-weight:750;letter-spacing:-.3px;color:#142e22}
+.brand:hover,.get:hover{text-decoration:none}
+.actions{gap:22px;font-size:14px;font-weight:550}
+.get{gap:8px;border-radius:9px;padding:11px 18px;color:white;background:var(--green)}
+.get:hover{background:#153e2e}
+.heading{margin:clamp(24px,5vh,53px) auto 25px;gap:18px;flex-wrap:wrap}
+h1{font-size:clamp(25px,2.4vw,34px);letter-spacing:-.8px;line-height:1.32}
+nav{display:flex;padding:4px;background:#e7ede8;border-radius:12px}
+nav a{font-size:15px;color:#475951;font-weight:560;padding:10px 17px;border-radius:9px}
+nav a[aria-current]{color:#163e2e;background:#fff;box-shadow:0 1px 4px #203f2c14}
+nav a:hover{text-decoration:none;color:#0e3324}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) clamp(260px,23vw,320px);gap:24px;align-items:start}
+.screen{position:relative;overflow:hidden;border-radius:15px;background:#121b18;aspect-ratio:16/9;box-shadow:0 6px 20px #152f2010}
+video{display:block;width:100%;height:100%;object-fit:contain}
+.play{position:absolute;inset:0;justify-content:center;background:linear-gradient(180deg,#10181405,#10181429);width:100%;height:100%;color:white}
+.play:focus-visible{outline-offset:-5px}
+.play span{display:flex;align-items:center;gap:10px;font-size:clamp(14px,1.4vw,18px);font-weight:650;padding:16px 24px;border-radius:100px;background:#113525f5;box-shadow:0 5px 16px #10261838;border:1px solid #ffffff36}
+.play:hover span{background:#1a4b35}
+[hidden]{display:none!important}
+.legend{gap:12px;margin:16px 0;font-size:14px;color:var(--muted);flex-wrap:wrap;justify-content:space-between}
+.legend a{font-weight:600}
+aside{background:white;border:1px solid var(--border);border-radius:15px;padding:21px 13px 15px;box-shadow:0 2px 4px #1e302005}
+h2{font-size:17px;line-height:1.4;margin:0 10px 6px}
+aside p{font-size:13px;color:var(--muted);margin:0 10px 15px}
+.chapter{gap:12px;padding:0 12px;width:100%;border-radius:8px;height:clamp(40px,3.65vw,50px);font-size:15px;text-align:left}
+.chapter time{font-variant-numeric:tabular-nums;font-size:13px;color:var(--muted)}
+.chapter:hover{background:#f2f6f2}
+.chapter[aria-current]{background:#e3f2e8;color:#194b33;font-weight:650}
+.chapter[aria-current] time{color:#286448}
+.chapter[aria-current]::after{content:"";width:0;height:0;border:5px solid transparent;border-left:8px solid #256342;margin-left:auto}
+.help{padding:19px 0;gap:12px;border-top:1px solid var(--border);margin:19px auto 0;font-size:14px;color:#51635a;line-height:1.8;flex-wrap:wrap}
+.help div{display:flex;gap:20px}
+footer{padding:4px 0 26px;font-size:12px;color:#63736b;line-height:1.8}
+footer a{color:inherit;text-decoration:underline}
+@media(max-width:880px){
+ .grid{grid-template-columns:1fr;gap:8px}
+ .bar{min-height:66px}.heading{margin-top:24px;margin-bottom:19px}
+ .chapter{height:46px}
+}
+@media(max-width:610px){
+ .brand{font-size:16px;gap:7px}.brand svg{width:30px}
+ .get{font-size:13px;padding:9px 11px}.back{display:none}
+ .heading{gap:15px}nav{width:100%}nav a{font-size:14px;flex:1;padding:9px 0;text-align:center}
+ .legend{font-size:13px;gap:6px}.screen{border-radius:10px}
+ .play span{padding:11px 17px}.help{margin-top:22px}
+}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+<a class="brand" href="https://github.com/chenyihao009/yihao-translator">
+<svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#204d38"/><path d="M10 8l8 9 8-9m-8 9v5M9 27h18" fill="none" stroke="#daf4dd" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/></svg>YIHAO 翻译器</a>
+<div class="actions"><a class="back" href="https://github.com/chenyihao009/yihao-translator">返回 GitHub</a>
+<a class="get" href="https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip">
+<svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10m-5-5 5 5 5-5M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>下载插件 ZIP</a></div>
+</div></header>
+<main class="wrap">
+<div class="heading"><h1>第一次安装与使用</h1>
+<nav aria-label="选择视频"><a href="./">新手安装 · 2 分钟</a><a href="./?video=settings">设置与更新 · 33 秒</a></nav>
+</div>
+<div class="grid">
+<section aria-label="视频播放器">
+<div class="screen">
+<video playsinline preload="metadata" aria-label="视频教程" controls></video>
+<button type="button" class="play" hidden><span><svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2v16l14-8Z" fill="currentColor"/></svg>播放教程</span></button>
+</div>
+<div class="legend"><span>Windows 电脑 · 谷歌浏览器 Chrome</span><a id="download" download href="start.mp4">下载视频 MP4</a></div>
+<noscript><p>请下载 <a href="start.mp4">安装视频</a> 或 <a href="settings.mp4">设置与更新视频</a>。</p></noscript>
+</section>
+<aside><h2>跟着做</h2><p>点下面的步骤，直接从这里看。</p><div id="chapters"></div></aside>
+</div>
+<div class="help"><p>插件免费。翻译使用你自己的 DeepSeek 密钥，按用量付费。</p>
+<div><a href="https://github.com/chenyihao009/yihao-translator#readme">图文教程</a><a href="https://github.com/chenyihao009/yihao-translator/blob/main/docs/FAQ.md">常见问题</a></div></div>
+<footer>演示版本 v0.1.14 · AI 配音。部分界面为示意，已缩短翻译等待时间。<br>
+视频中的英文课程来自 <a href="https://www.youtube.com/watch?v=CBJp82tlR3M" rel="noreferrer">Ryan King Art 的 Blender 动画入门教程</a>。</footer>
+</main>
+<script>
+const extra = new URLSearchParams(location.search).get('video') === 'settings';
+const title = extra ? '常用设置与更新' : '第一次安装与使用';
+const file = extra ? 'settings' : 'start';
+const chapters = extra ? [
+  [0,'只显示中文字幕'],[5.03,'调整快速翻译时长'],[9.8,'中断后强行翻译'],
+  [14.5,'用 Windows 工具更新'],[21.46,'手动覆盖旧文件'],[26.4,'确认版本号']
+] : [
+  [0,'双语字幕效果'],[5.26,'下载插件'],[11.86,'找到文件并解压'],[27.56,'打开扩展程序管理页'],
+  [41.43,'选择正确的文件夹'],[55.73,'在 YouTube 打开插件'],[64.93,'创建 DeepSeek 密钥'],
+  [94.96,'粘贴并保存密钥'],[108.23,'开始翻译']
+];
+document.title = title + ' · YIHAO 翻译器';
+document.querySelector('h1').textContent = title;
+document.querySelectorAll('nav a')[Number(extra)].setAttribute('aria-current','page');
+const video = document.querySelector('video'), play = document.querySelector('.play');
+const link = document.querySelector('#download');
+link.href = file + '.mp4';
+link.download = 'YIHAO-' + title + '.mp4';
+video.setAttribute('aria-label',title);
+video.poster = file + '.jpg';
+video.src = file + '.mp4';
+video.controls = false;
+play.hidden = false;
+function controls(){
+  video.controls = true;
+  play.hidden = true;
+}
+function start(){
+  controls();
+  video.play().catch(() => { if (!video.error) video.controls = true; });
+}
+play.onclick = start;
+video.addEventListener('play',controls);
+video.addEventListener('error',() => {
+  controls();
+  link.textContent = '播放失败，点此下载视频';
+});
+function stamp(t){
+  const seconds = Math.floor(t);
+  return [Math.floor(seconds/60),seconds%60].map(n=> String(n).padStart(2,'0')).join(':');
+}
+const buttons = chapters.map(([t,name]) => {
+  const b = document.createElement('button');
+  b.type='button';
+  b.className='chapter';
+  const clock=document.createElement('time');
+  clock.textContent=stamp(t);
+  b.append(clock,document.createTextNode(name));
+  b.onclick=()=>{
+    video.currentTime=t;
+    start();
+    if (video.getBoundingClientRect().top<0) video.scrollIntoView({block:'center'});
+  };
+  document.querySelector('#chapters').append(b);
+  return b;
+});
+function mark(){
+  const index=chapters.findLastIndex(([t])=>t<=video.currentTime);
+  buttons.forEach((b,i)=>{
+    if(i===index)b.setAttribute('aria-current','step');
+    else b.removeAttribute('aria-current');
+  });
+}
+video.addEventListener('timeupdate',mark);
+mark();
+</script>
+</body>
+</html>
