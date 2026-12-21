@@ -1,5 +1,11 @@
 # [⬇ 下载 YIHAO 翻译器（ZIP）](https://github.com/chenyihao009/yihao-translator/archive/refs/heads/main.zip)
 
+**最新版本 v0.1.10**　·　2026-12-21　·　[查看更新日志](RELEASE_NOTES.md)　·　[如何更新](docs/UPDATE.md)
+
+- **短视频更快出字幕**　3 分钟以内默认直接翻译，可在“更多选项 → 高级设置”调整时长或关闭。
+- **多语言断句更自然**　改进日语等字幕的选择和断句，修复部分字幕提前消失的问题。
+- **自动提醒新版**　打开插件面板就能看到更新提示，点开即可查看下载和更新步骤。
+
 YouTube 整句双语字幕。下载解压后即可加载，无需编译。
 
 需要 **电脑版 Chrome 116+** 和自己的 **DeepSeek API Key**，API 按用量付费。
