@@ -81,6 +81,29 @@ def bundle(target,version):
                     raise ValueError('Updater and manual files do not match')
         final.replace(target)
 
+def release_notes(version):
+    """Reuse the two README video links and only the current changelog entry."""
+    intro=(ROOT/'README.md').read_text(encoding='utf-8').split('\n## ',1)[0]
+    videos=next((line for line in intro.splitlines() if '](https://chenyihao009.github.io/yihao-translator/)' in line),'')
+    if '](https://chenyihao009.github.io/yihao-translator/?video=settings)' not in videos:
+        raise ValueError('请在 README 最新版本下保留两条教程链接。')
+    log=(ROOT/'RELEASE_NOTES.md').read_text(encoding='utf-8')
+    match=re.search(r'^## v([\d.]+) · (\d{4}-\d{2}-\d{2})\n(.*?)(?=^## |\Z)',log,re.M|re.S)
+    if not match or match[1]!=version or not match[3].strip():
+        raise ValueError('需要与插件版本一致的最新更新说明。')
+    return f'''{match[2]}
+
+{videos}
+
+{match[3].strip()}
+
+下载下方的 **{DIST_NAME}**，选择“全部解压”。
+
+首次安装请在 Chrome 加载 **{EXTENSION}** 文件夹。已有插件的 Windows 用户可运行 **YIHAO-Updater.exe**，核对原目录后点击“备份并更新”。工具未签名，也可把 **{EXTENSION}** 里面的文件和子文件夹复制到原插件目录并替换。
+
+更新后在 `chrome://extensions` 重新加载原扩展，再刷新 YouTube。保留原扩展和原目录，通常无需重新填写密钥。
+'''
+
 def main():
     parser=argparse.ArgumentParser(description='制作普通用户安装包与GitHub源码包，无需密钥。')
     parser.add_argument('--output',type=Path,default=ROOT/'dist')
@@ -90,6 +113,7 @@ def main():
     version=json.loads((ROOT/'manifest.json').read_text(encoding='utf-8'))['version']
     package_version=json.loads((ROOT/'package.json').read_text(encoding='utf-8'))['version']
     if package_version!=version:raise ValueError('Version mismatch')
+    notes=release_notes(version)
     source=args.output/f'YIHAO-Translator-GitHub-v{version}.zip'
     digest=archive(source,SOURCE)
     results=[{'filename':source.name,'files':len(SOURCE),'bytes':source.stat().st_size,'sha256':digest}]
@@ -98,6 +122,7 @@ def main():
         bundle(target,version)
         results.append({'filename':target.name,'bytes':target.stat().st_size,'sha256':hashlib.sha256(target.read_bytes()).hexdigest()})
     (args.output/'SHA256SUMS.txt').write_text(''.join(f"{item['sha256']}  {item['filename']}\n"for item in results),encoding='utf-8')
+    (args.output/'GitHub-发布说明.md').write_text(notes,encoding='utf-8')
     print(json.dumps({'version':version,'release':DIST_NAME if args.windows else None,'no_private_files':True,'packages':results},ensure_ascii=False,indent=2))
 
 if __name__=='__main__':main()

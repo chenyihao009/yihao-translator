@@ -2,6 +2,8 @@
 
 **最新版本 v0.1.14** · 2026-12-21 · [如何更新](docs/UPDATE.md)
 
+**[▶ 新手视频教程（2 分钟）](https://chenyihao009.github.io/yihao-translator/)**　·　[常用设置与更新（33 秒）](https://chenyihao009.github.io/yihao-translator/?video=settings)
+
 面板右下角可以查看版本号。新装和更新共用一个 ZIP，内含 Windows 更新工具和完整插件文件。
 
 YouTube 整句双语字幕 · 电脑版 Chrome 116+ · 自备 DeepSeek API Key，按用量付费。

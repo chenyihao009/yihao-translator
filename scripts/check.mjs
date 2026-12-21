@@ -18,6 +18,11 @@ const latest=notes.match(/^## v([\d.]+) · (\d{4}-\d{2}-\d{2})$/m);
 const intro=readme.split(/^## /m,1)[0];
 const versions=intro.match(/\bv\d+\.\d+\.\d+(?:\.\d+)?\b/g)||[];
 const firstParagraph=intro.trim().split(/\r?\n\s*\r?\n/)[1]||'';
+const tutorial='https://chenyihao009.github.io/yihao-translator/';
+const videos=intro.trim().split(/\r?\n\s*\r?\n/)[2]||'';
+if(!videos.includes(']('+tutorial+')')||!videos.includes(']('+tutorial+'?video=settings)')){
+  throw new Error('请在 README 最新版本下保留新手教程和设置更新视频链接。');
+}
 if(!latest||latest[1]!==manifest.version||versions.length!==1||
    !firstParagraph.startsWith('**最新版本 v'+manifest.version+'** · '+latest[2])){
   throw new Error('请在 README 下载链接下只展示最新版，并核对更新日志首条的版本和日期。');

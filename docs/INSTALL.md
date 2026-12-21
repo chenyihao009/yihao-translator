@@ -2,6 +2,8 @@
 
 [返回首页](../README.md) · [配置 DeepSeek 密钥](API_KEY.md) · [常见问题](FAQ.md)
 
+[▶ 跟着视频安装（2 分钟）](https://chenyihao009.github.io/yihao-translator/)　已经下载好了？点视频旁的「选择正确的文件夹」接着看。
+
 打开有旧字幕的视频时，插件会在前台自动检查一次。疑似粘连、过长或残缺的片段可能调用 DeepSeek，按用量计费。
 
 本教程适用于 **0.1.14 测试版**。你只需要 Chrome、能正常打开的 YouTube 视频，以及自己的 DeepSeek API 密钥。不需要安装 exe、Python、Node.js，也不需要运行命令。

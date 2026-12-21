@@ -1,5 +1,7 @@
 # 更新 YIHAO 翻译器
 
+[▶ 常用设置与更新（33 秒）](https://chenyihao009.github.io/yihao-translator/?video=settings)　点「用 Windows 工具更新」或「手动覆盖旧文件」，直接看对应步骤。
+
 [下载 YIHAO-Translator.zip](https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip)，选择 **全部解压**。若已从插件下载，直接解压即可。
 
 **保留原扩展、原文件夹和同一个 Chrome 用户。** 这样通常能保留密钥、样式和翻译进度。请先等待翻译结束或停止任务。
