@@ -391,3 +391,16 @@ test('offline update failure stays silent and is not retried on every menu open'
   for(let i=0;i<3;i++)assert.deepEqual(await h.request({type:'checkUpdate'}),{ok:true,data:null});
   assert.equal(count,1);
 });
+
+test('the force button only targets the same interrupted source and never restarts a completed video',async()=>{
+  const h=harness();
+  const result=await h.request({type:'importText',videoId,text:'1\n00:00:00,000 --> 00:00:01,000\nHello.\n'});
+  const jobId=result.data.jobId,job={...result.data,status:'failed',ruleVersion:core.RULE_VERSION};
+  h.records.set(jobId,job);
+  const direct={type:'start',videoId,force:true,jobId};
+  assert.equal((await h.request({...direct,jobId:'other'})).ok,false);
+  assert.equal((await h.request(direct)).ok,true);assert.equal(h.starts().at(-1).force,true);
+  h.records.set(jobId,{...job,connectionFailure:true});assert.equal((await h.request(direct)).ok,false);
+  h.records.set(jobId,{...job,status:'complete'});await h.request(direct);
+  assert.equal(h.starts().length,2);assert.equal(h.acquisitions.length,0);
+});

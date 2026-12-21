@@ -8,6 +8,12 @@ export const RULE_VERSION = 'sentence-v2.4';
 export const CONFIRMED = {'Keyframe Assistant': '关键帧助手', 'Easy Ease': '缓动', opacity: '不透明度',
   'pre-compose': '预合成', 'Blender Graph Editor': '曲线编辑器', 'AE Graph Editor': '图表编辑器'};
 export const normalized = text => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu, '');
+// YouTube sometimes puts non-breaking spaces inside a muted word: [ __ ].
+// Keep existing word IDs, but never put a boundary inside this marker.
+export function splitsMask(left,right){
+  return (left?.text==='['&&/^_{2,}$/.test(right?.text))||
+    (right?.text===']'&&/^_{2,}$/.test(left?.text));
+}
 // Upgrade completed cached captions only if every word maps back to the
 // same source. A legacy whitespace token may now contain several Japanese words.
 export function alignCachedCaptions(job,words){
@@ -78,6 +84,7 @@ export function validateSegments(output, words, isFinal) {
     const en = item.en.trim();
     const span=Array.from({length:last-first+1},(_,i)=>map.get(first+i));
     const original=joinWords(span);
+    if(splitsMask(map.get(last),map.get(last+1)))throw new Error('请保留完整的消音标记。');
     const sound=soundCaption(original),zh=sound||normalizeSentenceEnd(item.zh);
     if(!zh||!en||(!sound&&soundCaption(zh)))throw new Error('字幕正文缺失。');
     if (normalized(original) !== normalized(en)) throw new Error('模型改写了原文单词或数字。');
@@ -88,7 +95,7 @@ export function validateSegments(output, words, isFinal) {
     if (zh.includes('-->') || /\n\s*\n/.test(zh)) throw new Error('字幕格式非法。');
     next = last + 1;
     return {first_word_id: first, last_word_id: last, start_ms: map.get(first).start_ms,
-      end_ms: map.get(last).end_ms, source: span.some(w=>w.joinLeft)?original:en,
+      end_ms: map.get(last).end_ms, source: span.some(w=>w.joinLeft)||/\[\s*_{2,}\s*\]/.test(original)?original:en,
       zh: /keyframe assistant/i.test(en) ? zh.replaceAll('关键帧辅助', '关键帧助手') : zh,
       notes:[...new Set([...(Array.isArray(item.notes)?item.notes.map(String):[]),...numeric.notes])]};
   });

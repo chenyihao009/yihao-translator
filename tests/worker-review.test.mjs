@@ -46,14 +46,14 @@ function harness(text='alpha alpha'){
   };
   vm.runInNewContext(source,{__deps:{translationText,core,review,recovery,store},self,fetch,URL,AbortSignal,AbortController},{filename:workerUrl.pathname});
   const send=message=>{try{self.onmessage({data:copy(message)})?.catch?.(error=>errors.push(error));}catch(error){errors.push(error);}};
-  function start(optimize=false,quick=false){
+  function start(optimize=false,quick=false,force=false){
     runStart=messages.length;
-    send({type:'start',requestId:'start-'+runStart,enabledEpoch:control.epoch,jobId:JOB,
+    send({type:'start',requestId:'start-'+runStart,enabledEpoch:control.epoch,jobId:JOB,force,
       raw:{events:[{tStartMs:0,dDurationMs:text.split(' ').length*1000,segs:[{utf8:text}]}]},
       metadata:{id:'reviewVid01',duration:text.split(' ').length+1,title:'Synthetic subtitle review'},key:'test-placeholder',quick,optimize});
   }
   const request=index=>until(()=>requests[index],'request '+index);
-  const terminal=()=>until(()=>messages.slice(runStart).findLast(item=>item.type==='progress'&&['failed','complete','cancelled'].includes(item.state.status))?.state,'terminal state');
+  const terminal=()=>until(()=>messages.slice(runStart).findLast(item=>item.type==='progress'&&['failed','complete','cancelled','paused'].includes(item.state.status))?.state,'terminal state');
   async function disable(){
     control={enabled:false,epoch:control.epoch+1};const requestId='disable-'+control.epoch;
     send({type:'cancelAll',requestId});assert((await until(()=>messages.find(item=>item.type==='ack'&&item.requestId===requestId),'cancel ACK')).ok);
@@ -382,12 +382,11 @@ test('a failed final repair never loops or caches garbage, and resume can comple
   const h=harness('Hello again');await forceFixed(h);
   (await h.request(4)).finish(null,{content:'[音乐] {"segments":['});
   (await h.request(5)).finish({zh:'[音乐]'});
-  const partial=await h.terminal();assert.equal(partial.status,'failed');assert.equal(partial.cues.length,0);
+  const partial=await h.terminal();assert.equal(partial.status,'paused');assert.equal(partial.cues[0].missing,true);assert.match(partial.message,/00:00–00:02/);
   assert.equal(h.requests.length,6);assert(![...h.records.keys()].some(k=>k.includes(':single:')));
   await h.settle();h.start();
   (await h.request(6)).finish(null,{content:'大家好。'});
-  (await h.request(7)).finish(keep);
-  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues[0].zh,'大家好。');
+  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues[0].zh,'大家好。');assert.equal(state.cues[0].missing,undefined);
   await h.settle();
 });
 
@@ -396,4 +395,126 @@ test('disabling the extension before an unusable single response blocks extra re
   await h.disable();single.finish(null,{content:''});
   const state=await h.terminal();assert.equal(state.status,'cancelled');assert.equal(h.requests.length,5);
   await h.settle();
+});
+
+test('panting and speaker markers preserve dialogue',async()=>{
+  const h=harness('[panting] >> It is coming');await forceFixed(h);
+  (await h.request(4)).finish(null,{content:'[喘气声] 马上就到了。'});
+  (await h.request(5)).finish(keep);
+  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues[0].zh,'【喘气声】 马上就到了。');
+  assert.equal(state.cues[0].source,'[panting] >> It is coming');await h.settle();
+});
+test('the last recovery asks for speech alone',async()=>{
+  const h=harness('[panting] >> Please listen');await forceFixed(h);
+  (await h.request(4)).finish(null,{content:'[喘息]'});
+  const repair=await h.request(5);assert.equal(repair.data.source,'Please listen');
+  repair.finish({zh:'请听我说。'});(await h.request(6)).finish(keep);
+  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues[0].source,'[panting] >> Please listen');await h.settle();
+});
+test('one missing fragment never blocks the next batch and a manual retry only uses its own words',async()=>{
+  const h=harness(Array.from({length:165},(_,i)=>'word'+(i+1)).join(' '));
+  await forceFixed(h,[1,3,4,5].map(chunk_id=>({chunk_id,zh:'已有译文。'})));
+  const missing=await h.request(4);missing.finish(null,{content:''});
+  (await h.request(5)).finish({zh:''});
+  const tail=await h.request(6);assert.equal(tail.data.words[0].id,161);tail.finish(translated(tail,'最后一段。'));
+  (await h.request(7)).finish(keep);
+  const partial=await h.terminal();assert.equal(partial.status,'paused');assert.equal(partial.consumed,165);
+  assert.equal(partial.cues[1].missing,true);assert.equal(partial.cues.at(-1).zh,'最后一段。');
+  assert.equal(partial.quality.complete,false);assert.match(partial.message,/00:36–01:12/);await h.settle();
+  h.start();const fill=await h.request(8);assert.equal(fill.data.source,missing.data.source);
+  fill.finish(null,{content:'补好的译文。'});
+  const done=await h.terminal();assert.equal(done.status,'complete');assert.equal(h.requests.length,9);
+  assert.equal(done.cues[1].zh,'补好的译文。');assert.deepEqual(done.cues.slice(2),partial.cues.slice(2));await h.settle();
+});
+
+test('forced direct translation skips planning and review, but still uses original word times',async()=>{
+  const h=harness('[glass breaking] >> Look up.');h.start(false,false,true);
+  const r=await h.request(0);assert.equal(r.data.task,'fixed_translation');
+  assert(!r.data.translation_plan);assert.match(r.body.messages[0].content,/消音/);
+  r.finish({translations:[{chunk_id:1,zh:'[玻璃碎裂声] 快抬头。'}]});
+  const s=await h.terminal();assert.equal(s.status,'complete');
+  assert.equal(s.cues[0].zh,'【玻璃碎裂声】 快抬头。');assert.equal(s.cues[0].source,'[glass breaking] >> Look up.');
+  assert.equal(s.cues[0].start_ms,0);assert.equal(s.cues[0].end_ms,5000);
+  assert.equal(h.requests.length,1);await h.settle();
+});
+
+test('force after a failed batch preserves the prefix, skips a bad span and can fill it alone',async()=>{
+  const h=harness(Array.from({length:230},(_,i)=>'word'+(i+1)).join(' '));
+  h.start();(await h.request(0)).finish(PLAN);
+  const first=await h.request(1);first.finish(translated(first,'保留原来的译文。'));
+  (await h.request(2)).finish(keep);
+  const last=await h.request(3);last.finish(null,{status:503});
+  const fail=await h.terminal();assert.equal(fail.status,'failed');assert.equal(fail.consumed,160);await h.settle();
+  h.start(false,false,true);
+  const group=await h.request(4);assert.equal(group.data.chunks.length,4);
+  assert.match(group.data.chunks[0].source,/^word161 /);
+  group.finish({translations:group.data.chunks.map(({chunk_id})=>({chunk_id,zh:chunk_id===2?'':'分段翻译成功。'}))});
+  (await h.request(5)).finish(null,{reason:'length'});
+  (await h.request(6)).finish(null,{content:'{"zh":'});
+  const tail=await h.request(7);assert.match(tail.data.chunks[0].source,/^word225 /);
+  tail.finish({translations:[{chunk_id:1,zh:'最后一段。'}]});
+  const paused=await h.terminal();assert.equal(paused.consumed,230);assert.equal(paused.quality.missing,1);
+  assert.deepEqual(paused.cues[0],fail.cues[0]);assert.equal(paused.cues.at(-1).zh,'最后一段。');
+  assert.equal(paused.cues[2].missing,true);await h.settle();
+  h.start(false,false,true);const gap=await h.request(8);assert.equal(gap.data.source,group.data.chunks[1].source);
+  gap.finish(null,{content:'新的译文。'});
+  const ok=await h.terminal();assert.equal(ok.status,'complete');assert.equal(ok.cues[2].zh,'新的译文。');
+  assert.deepEqual(ok.cues[0],fail.cues[0]);assert.equal(h.requests.length,9);await h.settle();
+});
+
+test('a censored expression spanning three tokens cannot split at a 160-word window',async()=>{
+  const h=harness([...Array(159).fill('one'),'[','__',']','done'].join(' '));
+  h.start();(await h.request(0)).finish(PLAN);
+  const r=await h.request(1);assert.equal(r.data.words.length,162);
+  r.finish(translated(r,'此处有消音。'));(await h.request(2)).finish(keep);
+  const end=await h.request(3);assert.equal(end.data.words[0].id,163);
+  end.finish(translated(end,'完成。'));(await h.request(4)).finish(keep);
+  const s=await h.terminal();assert.equal(s.status,'complete');assert.match(s.cues[0].source,/\[ __ \]/);
+  await h.settle();
+});
+
+test('filtered group is left untranslated and does not stop the next group',async()=>{
+  const h=harness(Array(65).fill('clip').join(' '));h.start(false,false,true);
+  (await h.request(0)).finish(null,{reason:'content_filter'});
+  (await h.request(1)).finish({translations:[{chunk_id:1,zh:'片尾。'}]});
+  const s=await h.terminal();assert.equal(s.status,'paused');assert.equal(s.consumed,65);
+  assert.equal(s.cues[0].missing,true);assert.equal(s.cues.at(-1).zh,'片尾。');
+  assert.equal(h.requests.length,2);await h.settle();
+});
+
+test('account errors stop after one request with a short inline message, including forced retries',async()=>{
+  for(const force of [false,true])for(const [status,message] of [[401,'密钥不可用。'],[402,'余额不足。'],[429,'翻译服务繁忙，已保留进度。']]){
+    const h=harness('hello again');h.start(false,false,force);
+    (await h.request(0)).finish(null,{status});
+    const s=await h.terminal();assert.equal(s.status,'failed');assert.equal(s.connectionFailure,true);
+    assert.equal(s.message,message);assert.equal(h.requests.length,1);await h.settle();
+  }
+});
+
+test('stopping forced mode never starts a follow-up repair',async()=>{
+  const h=harness('test line');h.start(false,false,true);
+  const r=await h.request(0);await h.disable();r.finish({translations:[]});
+  assert.equal((await h.terminal()).status,'cancelled');assert.equal(h.requests.length,1);await h.settle();
+});
+
+test('an account warning during review preserves the usable draft and does not send a new batch',async()=>{
+  for(const words of [2,170]){
+    const h=harness(Array(words).fill('one').join(' '));
+    (await reachReview(h,'保留本批。')).finish(null,{status:402});
+    const s=await h.terminal();assert.equal(s.cues[0].zh,'保留本批。');
+    assert.equal(s.consumed,Math.min(words,160));assert.equal(h.requests.length,3);
+    assert.equal(s.status,words===2?'complete':'failed');
+    assert.equal(s.accountNotice||s.message,'余额不足。');await h.settle();
+  }
+});
+
+test('a rejected translation request can move forward through a new direct request',async()=>{
+  const h=harness('one two');h.start();
+  (await h.request(0)).finish(null,{status:400});
+  (await h.request(1)).finish(null,{status:422});
+  const failed=await h.terminal();assert.equal(failed.status,'failed');assert(!failed.connectionFailure);
+  await h.settle();h.start(false,false,true);
+  const forced=await h.request(2);assert.equal(forced.data.task,'fixed_translation');
+  forced.finish({translations:[{chunk_id:1,zh:'一、二。'}]});
+  assert.equal((await h.terminal()).status,'complete');await h.settle();
 });

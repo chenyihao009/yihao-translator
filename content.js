@@ -45,6 +45,7 @@
       .topActions{display:flex;align-items:center;gap:12px}.toggle{display:flex;align-items:center;gap:6px;font-size:11px;color:#b8c8bd;cursor:pointer}.toggle input{appearance:none;width:29px;height:17px;margin:0;border:1px solid #627469;border-radius:12px;background:#3b4b40;position:relative;cursor:pointer}.toggle input::after{content:'';position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#dce6dd;transition:transform .12s}.toggle input:checked{background:#bdddc4;border-color:#bdddc4}.toggle input:checked::after{background:#203c2a;transform:translateX(12px)}.toggle input:disabled{opacity:.55;cursor:wait}
       #start{width:100%;border:0;background:#c5e2c9;color:#193021;font-weight:650;padding:12px;border-radius:9px;font-size:15px}#start:hover:not(:disabled){background:#d8eedb}#start:disabled{background:#32493a;color:#c8d9cc}
       #status{margin-top:12px}#message{font-size:12px;color:#b9c9bd;margin:0;overflow-wrap:anywhere}#status.error #message{color:#efd0b3}#statusActions{display:flex;gap:12px;align-items:center;margin-top:5px}
+      #force{margin:4px 0 0 auto;padding:6px 13px;color:#cde9d1;font-size:12px;border-color:#5a7664}
       .link{padding:0;border:0;border-radius:2px;color:#bdd1c2;background:transparent;font-size:12px}.link:hover{background:transparent;color:white;text-decoration:underline}
       #progress{display:block;width:100%;height:4px;margin:10px 0 0;accent-color:#c5e2c9}
       details{border-top:1px solid #344239;margin-top:15px}details+details{margin-top:0}summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:12px 0;color:#b8c8bd;font-size:12px;user-select:none}summary::-webkit-details-marker{display:none}
@@ -72,8 +73,12 @@
     };toggleLabel.append(enabled);topActions.append(toggleLabel);
     const close=element('button','×',{class:'close','aria-label':'关闭面板'});close.onclick=()=>{panelOpen=false;render();};topActions.append(close);top.append(topActions);panel.append(top);
     const start=element('button','开始翻译',{id:'start'});
-    start.onclick=async event=>{
+    const force=element('button','强行翻译',{id:'force',title:'保留已有译文，分小段直译。个别缺失处显示原文。'});
+    force.hidden=true;
+    start.onclick=force.onclick=async event=>{
       if(!event.isTrusted||starting||!settings.enabled)return;
+      const forced=event.currentTarget===force;
+      if(forced&&force.hidden)return;
       const epoch=++actionEpoch,startedVideo=id();
       errorMessage='';starting=true;render();
       try{
@@ -81,14 +86,16 @@
         if(epoch!==actionEpoch||startedVideo!==id())return;
         if(!settings.keyConfigured){await ask({type:'openSettings'});return;}
         if(state?.status==='complete'){await saveSettings({visible:true});return;}
-        const next=await ask({type:'start'});if(epoch===actionEpoch&&startedVideo===id())state=next;
+        const previous=state;
+        const next=await ask({type:'start',...(forced?{force:true,jobId:state?.jobId}:{})});
+        if(epoch===actionEpoch&&startedVideo===id()&&previous===state)state=next;
       }catch(error){if(epoch===actionEpoch&&startedVideo===id())showError(error);}finally{if(epoch===actionEpoch){starting=false;render();}}
     };panel.append(start);
     const status=element('div','',{id:'status'});status.append(element('p','',{id:'message',role:'status'}));
     const statusActions=element('div','',{id:'statusActions'});
     const connect=element('button','首次设置',{id:'connect',class:'link'});connect.onclick=()=>ask({type:'openSettings'}).catch(showError);
     const stop=element('button','停止',{id:'stop',class:'link'});stop.onclick=async()=>{try{const result=await ask({type:'cancel'});errorMessage='';root.querySelector('#message').textContent=result.message;}catch(error){showError(error);}};
-    statusActions.append(connect,stop);status.append(statusActions,element('progress','',{id:'progress',max:'100',value:'0'}));panel.append(status);
+    statusActions.append(connect,stop,force);status.append(statusActions,element('progress','',{id:'progress',max:'100',value:'0'}));panel.append(status);
 
     const notice=element('button','',{id:'updateNotice',class:'link'});
     notice.hidden=true;notice.style.marginTop='10px';
@@ -233,6 +240,8 @@
     const stopping=active&&state.enabledEpoch!==undefined&&state.enabledEpoch!==settings.enabledEpoch;
     const resumable=state?.cues?.length||state?.plan||['paused','cancelled'].includes(state?.status);
     root.querySelector('#start').textContent=!settings.enabled?'翻译已关闭':starting?'正在准备…':stopping?'正在停止…':active?(state.status==='reviewing'?'正在审校…':'正在翻译…'):complete?(settings.visible?'字幕已就绪':'显示字幕'):resumable?'继续翻译':'开始翻译';
+    if(settings.enabled&&!active&&!starting&&state?.consumed===state?.totalWords&&state?.cues?.some(c=>c.missing))
+      root.querySelector('#start').textContent='补译缺失片段';
     root.querySelector('#start').disabled=!settings.enabled||starting||active||(complete&&settings.visible);
     let message='';
     if(!settings.enabled)message=active?'已关闭，当前请求完成后停止。':'已关闭，开启后可继续使用。';
@@ -242,12 +251,25 @@
     else if(complete)message=state.metadata?.sampleOnly?`示例已就绪 · 前 ${state.metadata.duration} 秒`:`已完成 · ${state.cues?.length||0} 条字幕`;
     else if(state?.status==='failed'||state?.status==='paused'||state?.status==='cancelled')message=/原文单词|分句编号|句末标点|混入了多个句子|字幕格式|引号或括号|数值|输出上限|完整JSON|有效JSON/.test(state.message||'')?'已保留进度，点击继续翻译。':state.message;
     else if(!settings.keyConfigured)message='首次使用，请先完成一次配置。';
+    if(complete&&settings.enabled&&state.accountNotice)message=state.accountNotice;
+    const blocked=state?.connectionFailure||/密钥不可用|余额不足|暂时无法连接|服务繁忙/.test(message);
+    const canForce=settings.enabled&&settings.keyConfigured&&!starting&&!blocked&&
+      ['failed','paused','cancelled'].includes(state?.status);
+    if(blocked&&!active&&settings.enabled&&!starting){
+      if(message.includes('密钥不可用'))message='密钥不可用。';
+      if(message.includes('余额不足'))message='余额不足。';
+    }
+    if(active&&!stopping&&settings.enabled&&!starting){
+      if(state.force)message='正在强行翻译 · '+(state.progress||0)+'%';
+      if(state.message?.startsWith('正在补译 '))message=state.message;
+    }
     root.querySelector('#message').textContent=errorMessage||message;
     root.querySelector('#status').hidden=!message&&!errorMessage;
     root.querySelector('#status').classList.toggle('error',Boolean(errorMessage)||state?.status==='failed');
     root.querySelector('#connect').hidden=settings.keyConfigured;
     root.querySelector('#stop').hidden=!settings.enabled||!active;
-    root.querySelector('#statusActions').hidden=!settings.enabled||(settings.keyConfigured&&!active);
+    root.querySelector('#force').hidden=!canForce;
+    root.querySelector('#statusActions').hidden=!settings.enabled||(settings.keyConfigured&&!active&&!canForce);
     root.querySelector('#progress').hidden=!settings.enabled||!active;root.querySelector('#progress').value=state?.progress||0;
     root.querySelectorAll('[data-download]').forEach(button=>button.disabled=!state?.cues?.length);
     root.querySelector('#notes').textContent='';root.querySelector('#notes').hidden=true;
@@ -269,8 +291,10 @@
     const signature=JSON.stringify([state?.jobId,settings.language,cue?.id,cue?.zh,cue?.source,settings,Boolean(document.fullscreenElement)]);
     if(signature!==lastCaption){
       captionRoot.querySelector('#box').style.display=cue?'block':'none';applySubtitleStyle(captionRoot.querySelector('#box'));
-      captionRoot.querySelector('#zh').textContent=cue?.zh||'';captionRoot.querySelector('#en').textContent=settings.bilingual?(cue?.source||''):'';
-      captionRoot.querySelector('#en').style.display=settings.bilingual?'block':'none';player.classList.toggle('ytzh-caption-active',Boolean(cue));lastCaption=signature;
+      captionRoot.querySelector('#zh').textContent=cue?.missing?cue.source:cue?.zh||'';
+      const bilingual=settings.bilingual&&!cue?.missing;
+      captionRoot.querySelector('#en').textContent=bilingual?(cue?.source||''):'';
+      captionRoot.querySelector('#en').style.display=bilingual?'block':'none';player.classList.toggle('ytzh-caption-active',Boolean(cue));lastCaption=signature;
     }
   }
   let lastAutoCheck='';

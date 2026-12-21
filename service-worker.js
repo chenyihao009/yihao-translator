@@ -187,6 +187,10 @@ async function handle(message,sender){
     const epoch=config.enabledEpoch||0;await assertEnabled(epoch);
     if(!config.apiKey)throw new Error('请先在扩展设置页配置DeepSeek密钥。');
     let existing=await readJob(jobId);if(message.type==='start'&&existing?.status==='complete')return existing;
+    const force=message.type==='start'&&message.force===true;
+    const canForce=job=>youtube&&message.jobId===jobId&&job?.jobId===jobId&&job.videoId===videoId&&
+      ['failed','paused','cancelled'].includes(job.status)&&!job.connectionFailure;
+    if(force&&!canForce(existing))throw new Error('翻译状态已变化。');
     let source;
     if(message.type==='importText'){
       if(typeof message.text!=='string'||message.text.length>20e6)throw new Error('字幕文件过大或无效。');
@@ -202,10 +206,13 @@ async function handle(message,sender){
     // A webpage track and an imported file can have different word indexes or
     // clocks for the same video. Resume only the task for this exact source.
     const sourceJobId=await sourceId(baseId,source.raw),sourceChanged=Boolean(existing&&jobId!==sourceJobId);
+    if(force&&sourceChanged)throw new Error('字幕来源已变化，请重新开始翻译。');
     jobId=sourceJobId;
     return transition(async()=>{
       await assertEnabled(epoch);
       if(await videoLanguage(videoId)!==language)throw new Error('字幕语言已切换，请重新点击开始翻译。');
+      if(force&&(!canForce(await readJob(jobId))||await store.get(baseId+':active')!==jobId))
+        throw new Error('翻译状态已变化。');
       await store.set(baseId+':active',jobId);
       existing=await readJob(jobId);if(existing?.status==='complete')return existing;
       const initial=existing||{jobId,videoId,metadata:source.metadata,cues:[],status:'queued',progress:0,
@@ -217,7 +224,7 @@ async function handle(message,sender){
       const quick=existing?existing.quick===true:prefs.quickEnabled!==false&&Number.isFinite(seconds)&&
         seconds>0&&seconds<=60*quickMinutes(prefs.quickMinutes);
       const response=await chrome.runtime.sendMessage({target:'offscreen',type:'start',jobId,raw:source.raw,
-        metadata:source.metadata,key:prefs.apiKey,enabledEpoch:epoch,quick});
+        metadata:source.metadata,key:prefs.apiKey,enabledEpoch:epoch,quick,force});
       if(!response?.ok)throw new Error(response?.error||'未能启动浏览器翻译线程。');return initial;
     });
   }

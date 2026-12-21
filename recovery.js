@@ -1,4 +1,4 @@
-import {validateSegments,normalized,sentenceCount,joinWords} from './core.js';
+import {validateSegments,normalized,sentenceCount,joinWords,splitsMask} from './core.js';
 import {validateNumbers} from './numbers.js';
 import {cleanTranslation,soundCaption} from './translation-text.js';
 
@@ -38,7 +38,7 @@ function cueFor(item,span){
   const notes=[...(Array.isArray(item.notes)?item.notes.filter(note=>typeof note==='string'):[]),...numeric.notes,...numeric.errors];
   if(en&&normalized(en)!==normalized(source))notes.push('原文显示已从原字幕恢复，未采用模型改写的原文。');
   return {first_word_id:span[0].id,last_word_id:span.at(-1).id,start_ms:span[0].start_ms,end_ms:span.at(-1).end_ms,
-    source:!span.some(w=>w.joinLeft)&&en&&normalized(en)===normalized(source)?en:source,zh,notes:[...new Set(notes)].slice(0,20),recovered:true};
+    source:!span.some(w=>w.joinLeft)&&!/\[\s*_{2,}\s*\]/.test(source)&&en&&normalized(en)===normalized(source)?en:source,zh,notes:[...new Set(notes)].slice(0,20),recovered:true};
 }
 
 // Only unusable text or an unreliable source span blocks this path. Wording,
@@ -49,6 +49,7 @@ export function recoverSegments(output,words,isFinal){
   const cues=output.segments.map(item=>{
     const first=item?.first_word_id,last=item?.last_word_id;
     if(!Number.isInteger(first)||!Number.isInteger(last)||first!==next||last<first||!map.has(last))throw structural('字幕范围需要重新对齐。');
+    if(splitsMask(map.get(last),map.get(last+1)))throw structural('请保留完整的消音标记。');
     const span=words.filter(word=>word.id>=first&&word.id<=last);
     if(span.length!==last-first+1)throw structural('字幕范围需要重新对齐。');
     const cue=cueFor(item,span);next=last+1;return cue;
@@ -66,6 +67,7 @@ export function makeFallbackChunks(words,{maxWords=36}={}){
   const limit=Math.max(8,Math.min(60,Math.floor(maxWords)||36)),chunks=[];let start=0;
   for(let index=0;index<words.length;index++){
     const size=index-start+1,word=words[index],next=words[index+1];
+    if(splitsMask(word,next))continue;
     const sentence=/[.!?。！？।॥][”’"')\]]*$/.test(word.text)&&!/(?:\b(?:Mr|Mrs|Dr|Ms|St)|(?:[A-Za-z]\.)+[A-Za-z])\.$/i.test(word.text);
     if(index===words.length-1||size>=limit||(size>=6&&(sentence||(next&&next.start_ms-word.end_ms>650)))){
       const span=words.slice(start,index+1);

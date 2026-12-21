@@ -17,7 +17,8 @@ DOCS=['docs/INSTALL.md','docs/API_KEY.md','docs/FAQ.md','docs/UPDATE.md','docs/P
       'docs/assets/install-folder.svg','docs/assets/subtitle-details-main.png','docs/assets/subtitle-details-source.png',
       'docs/assets/bilingual-no-background.png','docs/assets/settings-page.png','docs/assets/chrome-install.png']
 COMMON=RUNTIME+DOCS+['README.md','NOTICE.md','RELEASE_NOTES.md','samples/demo.en.srt','samples/README.md','开始使用.txt']
-SOURCE=COMMON+['.gitignore','.gitattributes','.github/ISSUE_TEMPLATE/bug_report.yml','package.json',
+SOURCE=COMMON+['scripts/windows/Update.cs','scripts/windows/Window.cs','scripts/windows/app.manifest',
+               'scripts/windows/Tests.cs','scripts/windows/build.py','.gitignore','.gitattributes','.github/ISSUE_TEMPLATE/bug_report.yml','package.json',
                'scripts/check.mjs','scripts/package.py','tests/source.test.mjs','tests/core.test.mjs','tests/worker-control.test.mjs','tests/background-control.test.mjs',
                'tests/caption-source.test.mjs','tests/numbers.test.mjs','tests/subtitle-validation.test.mjs','tests/worker-budget.test.mjs','tests/review.test.mjs','tests/worker-review.test.mjs','tests/recovery.test.mjs','tests/translation-text.test.mjs']
 
@@ -48,6 +49,7 @@ def archive(target,files):
 def main():
     parser=argparse.ArgumentParser(description='制作普通用户安装包与GitHub源码包，无需密钥。')
     parser.add_argument('--output',type=Path,default=ROOT/'dist')
+    parser.add_argument("--windows",action="store_true",help="另生成离线 Windows 更新工具并执行回归测试。")
     args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
     validate(SOURCE)
     version=json.loads((ROOT/'manifest.json').read_text(encoding='utf-8'))['version']
@@ -57,6 +59,11 @@ def main():
     for title,files in [(f'YIHAO-Translator-v{version}.zip',COMMON),(f'YIHAO-Translator-GitHub-v{version}.zip',SOURCE)]:
         target=args.output/title;digest=archive(target,files)
         results.append({'filename':title,'files':len(files),'bytes':target.stat().st_size,'sha256':digest})
+    if args.windows:
+        import runpy
+        build=runpy.run_path(str(ROOT/'scripts/windows/build.py'))['build']
+        exe=build(args.output.resolve(),version,COMMON,results[0]['sha256'])
+        results.append({'filename':exe.name,'bytes':exe.stat().st_size,'sha256':hashlib.sha256(exe.read_bytes()).hexdigest()})
     (args.output/'SHA256SUMS.txt').write_text(''.join(f"{item['sha256']}  {item['filename']}\n"for item in results),encoding='utf-8')
     print(json.dumps({'version':version,'root_manifest':True,'no_private_files':True,'packages':results},ensure_ascii=False,indent=2))
 

@@ -1,8 +1,10 @@
 # [⬇ 下载 YIHAO 翻译器（ZIP）](https://github.com/chenyihao009/yihao-translator/archive/refs/heads/main.zip)
 
-**最新版本 v0.1.12** · 2026-12-21 · [如何更新](docs/UPDATE.md)
+**最新版本 v0.1.13** · 2026-12-21 · [如何更新](docs/UPDATE.md)
 
-**快速翻译** 已移到主面板，点开就能调整开关和时长上限。
+遇到个别字幕翻译失败，后面继续翻。中断时可点 **强行翻译**，已译内容保留。
+
+**老用户**　[Windows 自动替换工具](https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Updater.exe) · [手动覆盖原目录](docs/UPDATE.md)　请保留原扩展。
 
 YouTube 整句双语字幕。下载解压后即可加载，无需编译。
 

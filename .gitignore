@@ -53,3 +53,6 @@ build/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Windows release artifacts
+*.exe
