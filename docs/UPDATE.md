@@ -20,6 +20,6 @@
 ## 最后两步
 
 1. 打开 `chrome://extensions`，保持开发者模式开启，点击原卡片的 **重新加载** 图标。
-2. 刷新 YouTube 视频，打开翻译器。右下角看到 **v0.1.14** 就更新好了。
+2. 刷新 YouTube 视频，打开翻译器。右下角看到 **v0.1.15** 就更新好了。
 
 自动更新工具会把被覆盖的文件备份到 `%LOCALAPPDATA%\YIHAO-Translator\Backups`。

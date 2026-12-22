@@ -300,6 +300,27 @@ test('clean cached captions are marked locally without starting a worker',async(
   assert.equal(h.starts().length,1);
   assert.equal(h.records.get(request.jobId).segmentationVersion,core.SEGMENTATION_VERSION);
 });
+test('a v1 cache with only preexisting non-length issues does not trigger paid review again',async()=>{
+  const h=harness(),request=await legacyJob(h);
+  h.records.get(request.jobId).segmentationVersion=1;
+  assert.equal((await h.request(request)).data,false);
+  assert.equal(h.starts().length,1);assert.equal(h.records.get(request.jobId).segmentationVersion,core.SEGMENTATION_VERSION);
+});
+test('a v1 cache previews and exports matching short clauses without overwriting the original before upgrade',async()=>{
+  const h=harness();
+  const zh='先选中时间轴上所有需要调整的关键帧。然后播放动画，检查动作是否自然流畅。';
+  const request=await legacyJob(h,zh);
+  const job=h.records.get(request.jobId);job.wordFormat=2;job.segmentationVersion=1;
+  const view=(await h.request({type:'find',videoId})).data;
+  assert.equal(view.canUpgrade,true);assert.equal(view.cues.length,2);assert(!view.cues.some(core.tooLong));
+  assert.equal(view.cues.map(c=>c.zh).join(''),zh);
+  assert.equal(view.cues[0].end_ms,1200);assert.equal(view.cues[1].start_ms,1200);
+  assert.equal((await h.request({type:'download',videoId,bilingual:true})).ok,true);
+  assert.equal(decodeURIComponent(h.downloads[0].url.split(',')[1]),core.srt(view.cues,true));
+  assert.equal(h.records.get(request.jobId).cues[0].zh,zh);
+  assert.equal((await h.request(request)).data,true);
+  assert.equal((await h.request(request)).data,false);assert.equal(h.starts().filter(m=>m.optimize).length,1);
+});
 test('automatic checks ignore stopped tasks, stale epochs, disabled or hidden captions and mismatched jobs',async()=>{
   const h=harness(),request=await legacyJob(h);
   const job=h.records.get(request.jobId);

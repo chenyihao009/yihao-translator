@@ -1,9 +1,9 @@
 [![下载 YIHAO 翻译器最新版（ZIP）](docs/assets/download.svg)](https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip)
 
-### 最新版 `v0.1.14`　<sub>2026-12-21</sub>
+### 最新版 `v0.1.15`　<sub>2026-12-22</sub>
 
-- 首次安装和更新共用**一个压缩包**。
-- 面板右下角新增**版本号**，方便核对。
+- 每条中文字幕最多 **30 个汉字**，长句按意思分开。
+- 双语字幕同步切换，下载的 SRT 也保留相同断句。
 
 ---
 

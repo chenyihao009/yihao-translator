@@ -1,4 +1,4 @@
-YIHAO 翻译器 · 0.1.14 测试版
+YIHAO 翻译器 · 0.1.15 测试版
 
 普通用户：
 1. 先“全部解压”ZIP，不要直接在压缩包内操作。
@@ -30,5 +30,5 @@ YIHAO 翻译器 · 0.1.14 测试版
 上传GitHub的人：看 docs/PUBLISH_GITHUB.md。源码文件上传仓库，用户安装ZIP放到Releases附件。
 不要上传你的密钥、浏览器资料或原来的整个工作目录。
 
-老用户请保留原扩展，在原目录更新。Windows 可运行同一包里的 YIHAO-Updater.exe，点击“备份并更新”。自动更新失败时，把 YIHAO-Extension 里的内容覆盖到原目录。在 chrome://extensions 重新加载原扩展，再刷新 YouTube。打开插件，右下角应显示 v0.1.14。
+老用户请保留原扩展，在原目录更新。Windows 可运行同一包里的 YIHAO-Updater.exe，点击“备份并更新”。自动更新失败时，把 YIHAO-Extension 里的内容覆盖到原目录。在 chrome://extensions 重新加载原扩展，再刷新 YouTube。打开插件，右下角应显示 v0.1.15。
 翻译中断可用“强行翻译”分段直译。个别缺失处临时显示原文，点击“补译缺失片段”只处理缺口。

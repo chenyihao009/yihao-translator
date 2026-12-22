@@ -3,7 +3,10 @@ import {cleanTranslation,soundCaption} from './translation-text.js';
 import {joinWords} from './caption-source.js';
 export {wordsFromJson3,joinWords} from './caption-source.js';
 // Independent of word indexing. Existing translations stay usable across upgrades.
-export const SEGMENTATION_VERSION=1;
+export const SEGMENTATION_VERSION=2;
+export const MAX_HAN=30;
+export const hanCount=text=>(text.match(/\p{Script=Han}/gu)||[]).length;
+export const tooLong=cue=>hanCount(cue.zh)>MAX_HAN;
 export const RULE_VERSION = 'sentence-v2.4';
 export const CONFIRMED = {'Keyframe Assistant': '关键帧助手', 'Easy Ease': '缓动', opacity: '不透明度',
   'pre-compose': '预合成', 'Blender Graph Editor': '曲线编辑器', 'AE Graph Editor': '图表编辑器'};
@@ -23,7 +26,7 @@ export function alignCachedCaptions(job,words){
     const first=cursor;
     while(cursor<words.length&&old<cue.last_word_id){
       cursor++;old++;
-      while(words[cursor]?.joinLeft)cursor++;
+      if(job.wordFormat!==2)while(words[cursor]?.joinLeft)cursor++;
     }
     if(cursor===first||old!==cue.last_word_id||!cue.source||
         normalized(joinWords(words.slice(first,cursor)))!==normalized(cue.source))return null;
@@ -87,6 +90,7 @@ export function validateSegments(output, words, isFinal) {
     if(splitsMask(map.get(last),map.get(last+1)))throw new Error('请保留完整的消音标记。');
     const sound=soundCaption(original),zh=sound||normalizeSentenceEnd(item.zh);
     if(!zh||!en||(!sound&&soundCaption(zh)))throw new Error('字幕正文缺失。');
+    if(hanCount(zh)>MAX_HAN)throw new Error('每条中文字幕最多'+MAX_HAN+'个汉字，请按完整意思重写或分条。');
     if (normalized(original) !== normalized(en)) throw new Error('模型改写了原文单词或数字。');
     const numeric=validateNumbers(original,zh);
     if(!numeric.ok)throw new Error(numeric.errors[0]);
@@ -106,15 +110,8 @@ export function stamp(ms) {
   const total = Math.round(ms);
   return `${String(Math.floor(total/3600000)).padStart(2,'0')}:${String(Math.floor(total/60000)%60).padStart(2,'0')}:${String(Math.floor(total/1000)%60).padStart(2,'0')},${String(total%1000).padStart(3,'0')}`;
 }
-export function wrap(text, width = 26) {
-  const tokens = text.replace(/\n/g,'').match(/[A-Za-z0-9]+(?:[ .+_/-][A-Za-z0-9]+)*|[^]/g) || [];
-  const lines = []; let line = '';
-  for (const token of tokens) { if (line.length + token.length > width && line) {lines.push(line); line = '';} line += token; }
-  if (line) lines.push(line);
-  return lines.join('\n');
-}
 export function srt(cues, bilingual) {
-  return '\uFEFF' + cues.map((cue,i) => `${i+1}\n${stamp(cue.start_ms)} --> ${stamp(cue.end_ms)}\n${wrap(cue.zh)}${bilingual ? '\n'+cue.source : ''}`).join('\n\n')+'\n';
+  return '\uFEFF' + cues.map((cue,i) => `${i+1}\n${stamp(cue.start_ms)} --> ${stamp(cue.end_ms)}\n${tooLong(cue)?'【待补译】':cue.zh.replace(/\r?\n/g,' ')}${bilingual ? '\n'+cue.source : ''}`).join('\n\n')+'\n';
 }
 export function cueAt(cues, seconds) {
   const ms = seconds * 1000; let low = 0, high = cues.length - 1;

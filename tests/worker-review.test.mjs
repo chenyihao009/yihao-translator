@@ -73,6 +73,124 @@ async function reachReview(h,zh){
 }
 const keep={action:'keep',notes:[]};
 
+const slotSource="One of the biggest problems with AI videos, especially if you're working with clients, is that sometimes it can feel like a slot machine where you have an idea in your head, but you can't really get the AI to understand what that idea should look like.";
+const slotDraft='AI 视频最大的问题之一，尤其是在与客户合作时，是有时会像老虎机一样：你脑子里有个想法，却很难让 AI 真正理解这个想法应该是什么样子。';
+const concise=[{last_word_id:24,zh:'给客户做 AI 视频，有时就像玩老虎机。'},
+  {last_word_id:47,zh:'你脑海里的画面，AI 却很难理解。'}];
+function assertSlotCues(state){
+  assert.equal(state.status,'complete');
+  assert.deepEqual(state.cues.map(c=>[c.first_word_id,c.last_word_id,c.start_ms,c.end_ms]),[[1,24,0,24000],[25,47,24000,47000]]);
+  assert(!state.cues.some(c=>core.tooLong(c)||c.missing));
+  assert.equal(state.cues.map(c=>c.source).join(' '),slotSource);
+  assert.equal(core.cueAt(state.cues,23.999).id,1);
+  assert.equal(core.cueAt(state.cues,24).id,2);
+  for(const bilingual of [false,true]){
+    const blocks=core.srt(state.cues,bilingual).trim().split('\n\n');
+    assert.equal(blocks.length,2);
+    for(const [i,block] of blocks.entries()){
+      const lines=block.split('\n');
+      assert.equal(lines.length,bilingual?4:3);assert.equal(lines[2],state.cues[i].zh);
+      if(bilingual)assert.equal(lines[3],state.cues[i].source);
+    }
+  }
+}
+test('the 56-Han slot-machine example is planned around source meanings on the first quick pass',async()=>{
+  assert.equal(core.hanCount(slotDraft),56);
+  const h=harness(slotSource);h.start(false,true);
+  const first=await h.request(0);
+  assert.equal(first.data.max_han_per_cue,30);assert.match(first.body.messages[0].content,/30个汉字/);
+  first.finish({segments:concise});
+  assertSlotCues(await h.terminal());assert.equal(h.requests.length,1);
+});
+test('forced translation finds the explanation instead of stopping in the middle of the main clause',async()=>{
+  const h=harness(slotSource);h.start(false,false,true);
+  const request=await h.request(0);
+  assert.equal(request.data.chunks.map(c=>c.source).join(' '),slotSource);
+  assert.match(request.data.chunks[0].source,/slot machine$/);
+  assert.match(request.data.chunks[1].source,/^where you/);
+  request.finish({translations:[{chunk_id:1,zh:concise[0].zh},{chunk_id:2,zh:'你脑海里有个画面。'},{chunk_id:3,zh:'可你很难让 AI 理解你的想法。'}]});
+  const done=await h.terminal();assert.equal(done.status,'complete');
+  assert.equal(done.cues.length,3);assert.equal(done.cues[1].start_ms,24000);assert.equal(h.requests.length,1);
+});
+test('a long draft cannot pass review as keep or be published during a targeted rewrite',async()=>{
+  const h=harness(slotSource),review=await reachReview(h,slotDraft);
+  assert.equal(review.data.max_han_per_cue,30);
+  assert.match(review.data.readability_issues[0].reasons.join(''),/56个汉字/);
+  review.finish(keep);
+  const targeted=await h.request(3);assert.equal(targeted.data.task,'subtitle_resegment');
+  targeted.finish({segments:concise});
+  const done=await h.terminal();assertSlotCues(done);
+  assert.deepEqual(done.cues.map(c=>c.zh),concise.map(c=>c.zh));
+  assert(!h.messages.some(m=>m.state?.cues?.some(core.tooLong)));
+});
+test('two separated long cues can each be condensed without resending or changing the middle caption',async()=>{
+  const h=harness('Save the project. Hello. Check the settings.');
+  h.start(false,true);
+  const first=await h.request(0);
+  const long='在进行接下来的这一步操作之前请大家务必要记得先把当前的这个项目保存好。';
+  first.finish({segments:[{last_word_id:3,zh:long},{last_word_id:4,zh:'你好。'},
+    {last_word_id:7,zh:'接下来请大家仔细地从头到尾检查一次我们刚才在这里设置过的所有参数。'}]});
+  const review=await h.request(1);review.finish(keep);
+  const retry=await h.request(2);
+  assert.deepEqual(retry.data.words.map(w=>w.id),[1,2,3,5,6,7]);
+  retry.finish({segments:[{last_word_id:3,zh:'保存项目。'},{last_word_id:7,zh:'检查设置。'}]});
+  const result=await h.terminal();
+  assert.equal(result.status,'complete');
+  assert.deepEqual(result.cues.map(c=>[c.id,c.zh,c.start_ms,c.end_ms]),
+    [[1,'保存项目。',0,3000],[2,'你好。',3000,4000],[3,'检查设置。',4000,7000]]);
+});
+test('two failed rewrites of the screenshot use matching clause boundaries and retain every Han character',async()=>{
+  const h=harness(slotSource);(await reachReview(h,slotDraft)).finish(keep);
+  (await h.request(3)).finish({segments:[{last_word_id:47,zh:slotDraft}]});
+  const done=await h.terminal();assertSlotCues(done);
+  assert.equal(done.cues.map(c=>c.zh).join(''),slotDraft.replace('：','。'));
+  assert.equal(h.requests.length,4);
+});
+test('a clipped prefix with an added period cannot replace the whole original even when it fits',async()=>{
+  const h=harness(slotSource),check=await reachReview(h,slotDraft);
+  const zh=slotDraft.split('：')[0]+'。';
+  check.finish({action:'revise',consumed_through:47,segments:[{first_word_id:1,last_word_id:47,en:slotSource,zh}]});
+  (await h.request(3)).finish({segments:[{last_word_id:47,zh}]});
+  const done=await h.terminal();assertSlotCues(done);
+  assert.match(done.cues[1].zh,/真正理解/);
+});
+test('quick 31-Han draft triggers review, and stopping the rewrite cannot publish a fragment',async()=>{
+  const h=harness('A complete sentence');h.start(false,true);
+  (await h.request(0)).finish({segments:[{last_word_id:3,zh:'字'.repeat(31)+'。'}]});
+  const check=await h.request(1);assert.equal(check.data.task,'subtitle_review');check.finish(keep);
+  const fix=await h.request(2);await h.disable();fix.finish({segments:[{last_word_id:3,zh:'这是完整的一句话。'}]});
+  assert.equal((await h.terminal()).status,'cancelled');assert(!h.records.get(JOB).cues.length);await h.settle();
+  h.enable();h.start();
+  const done=await h.terminal();assert.equal(done.status,'complete');assert.equal(done.cues[0].zh,'这是完整的一句话。');
+  assert.equal(h.requests.length,3);
+});
+test('a review cannot merge short captions back into an oversized one',async()=>{
+  const h=harness(slotSource);h.start();(await h.request(0)).finish(PLAN);
+  const r=await h.request(1);
+  r.finish({consumed_through:47,segments:concise.map((s,i)=>({...s,first_word_id:i?25:1,
+    en:r.data.words.slice(i?24:0,s.last_word_id).map(w=>w.text).join(' ')}))});
+  (await h.request(2)).finish({action:'revise',segments:[{first_word_id:1,last_word_id:47,en:slotSource,zh:slotDraft}],consumed_through:47});
+  assertSlotCues(await h.terminal());assert.equal(h.requests.length,3);
+});
+test('an unsplittable 31-Han forced cue does not block later batches and can be refilled without clipping',async()=>{
+  const h=harness(Array(66).fill('test').join(' ')),invalid='字'.repeat(31)+'。';
+  h.start(false,false,true);
+  const first=await h.request(0);assert.match(first.body.messages[0].content,/30个汉字/);
+  first.finish({translations:first.data.chunks.map(({chunk_id})=>({chunk_id,zh:chunk_id===2?invalid:'测试正常。'}))});
+  const fix=await h.request(1);assert.deepEqual(fix.data.words.map(w=>w.id),Array.from({length:16},(_,i)=>17+i));
+  fix.finish({segments:[{last_word_id:32,zh:invalid}]});
+  const tail=await h.request(2);tail.finish({translations:[{chunk_id:1,zh:'片尾。'}]});
+  const partial=await h.terminal();assert.equal(partial.status,'paused');assert.equal(partial.consumed,66);
+  assert.equal(partial.cues.at(-1).zh,'片尾。');assert.equal(partial.cues[1].missing,true);
+  assert.equal(partial.cues[1].longDraft,invalid);assert(!partial.cues.some(core.tooLong));await h.settle();
+  h.start();const refill=await h.request(3);assert.match(refill.body.messages[0].content,/30个汉字/);
+  refill.finish(null,{content:invalid});
+  (await h.request(4)).finish({segments:[{last_word_id:24,zh:'第一步完成。'},{last_word_id:32,zh:'接下来进行测试。'}]});
+  const done=await h.terminal();assert.equal(done.status,'complete');
+  assert.deepEqual(done.cues.map(c=>c.id),[1,2,3,4,5,6]);assert.equal(done.cues.at(-1).zh,'片尾。');
+  assert(!done.cues.some(c=>core.tooLong(c)||c.longDraft||c.missing));
+});
+
 const joinedSource='fortunately the blender devs got us covered before we start this tutorial though let us congratulate the artist';
 const joinedChinese='幸运的是，Blender的开发者们已经为我们解决了这个问题。不过在开始本教程之前，让我们先祝贺这位艺术家。';
 function splitJoined(input){
@@ -93,10 +211,13 @@ test('keep on joined sentences gets only one targeted resegmentation then publis
   const targeted=await h.request(3);assert.equal(targeted.data.task,'subtitle_resegment');targeted.finish(splitJoined(targeted.data));
   const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues.length,2);assert.equal(h.requests.length,4);await h.settle();
 });
-test('failed resegmentation keeps playable translation without repeated repair requests',async()=>{
+test('failed resegmentation keeps the entire translation across two readable captions without repeated requests',async()=>{
   const h=harness(joinedSource);(await reachReview(h,joinedChinese)).finish(keep);
   (await h.request(3)).finish(null,{status:503});
-  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues.length,1);assert.equal(state.cues[0].zh,joinedChinese);assert.equal(h.requests.length,4);await h.settle();
+  const state=await h.terminal();assert.equal(state.status,'complete');assert.equal(state.cues.length,2);
+  assert.equal(state.cues.map(c=>c.zh).join(''),joinedChinese);
+  assert.equal(state.cues.map(c=>c.source).join(' '),joinedSource);
+  assert.equal(state.cues[0].last_word_id,7);assert.equal(h.requests.length,4);await h.settle();
 });
 test('automatic optimization processes cached joined captions without analyzing or translating again',async()=>{
   const h=harness(joinedSource),count=joinedSource.split(' ').length;
@@ -292,14 +413,16 @@ test('turning off an upgrade leaves all prior subtitles complete and prevents a 
   h.records.set(JOB,{ruleVersion:core.RULE_VERSION,consumed:count,status:'complete',cues});
   h.start(true);const check=await h.request(0);await h.disable();check.finish(keep);
   const state=await h.terminal();
-  assert.deepEqual(state.cues,cues);assert.equal(state.status,'complete');assert.equal(state.optimizing,false);
+  assert.deepEqual(h.records.get(JOB).cues,cues);assert.equal(state.status,'complete');assert.equal(state.optimizing,false);
+  assert.equal(state.cues.map(c=>c.zh).join(''),joinedChinese);assert(!state.cues.some(core.tooLong));
   assert.equal(state.segmentationVersion,core.SEGMENTATION_VERSION);assert.equal(h.requests.length,1);await h.settle();
 });
-test('new translations are marked checked even if no safe split was available',async()=>{
+test('a second keep uses paired boundaries and marks the segmentation version',async()=>{
   const h=harness(joinedSource);(await reachReview(h,joinedChinese)).finish(keep);
   (await h.request(3)).finish(keep);
   const state=await h.terminal();
-  assert.equal(state.segmentationVersion,core.SEGMENTATION_VERSION);assert.equal(state.cues[0].zh,joinedChinese);
+  assert.equal(state.segmentationVersion,core.SEGMENTATION_VERSION);assert(!state.cues.some(core.tooLong));
+  assert.equal(state.cues.map(c=>c.zh).join(''),joinedChinese);
   assert.equal(h.requests.length,4);await h.settle();
 });
 

@@ -1,9 +1,21 @@
 import {tabMetadata,acquire,rankTracks} from './source.js';
-import {readabilityIssues} from './recovery.js';
-import {SEGMENTATION_VERSION,RULE_VERSION,srt,parseTimedText,wordsFromJson3,alignCachedCaptions} from './core.js';
+import {readabilityIssues,readableCues} from './recovery.js';
+import {SEGMENTATION_VERSION,RULE_VERSION,srt,parseTimedText,wordsFromJson3,alignCachedCaptions,tooLong} from './core.js';
 import * as store from './store.js';
 import {repairCachedJob} from './translation-text.js';
 async function readJob(id){const saved=await store.get(id),job=repairCachedJob(saved);if(job!==saved)await store.set(id,job);return job;}
+// A preview is read-only. In particular, never overwrite the old long cue
+// before the worker has had a chance to retranslate its complete source.
+async function preview(job){
+  if(!job?.cues?.some(tooLong))return job;
+  const source=await store.get(job.jobId+':sourceData');
+  let words=[];
+  if(source?.metadata?.id===job.videoId&&source?.raw?.events){
+    try{words=wordsFromJson3(source.raw,(source.metadata.duration||86400)*1000,{legacy:job.wordFormat!==2}).words;}
+    catch{/* A missing transcript cannot justify guessing the timing. */}
+  }
+  return {...job,cues:readableCues(job.cues,words)};
+}
 const ready=(async()=>{
   await chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
   const config=(await chrome.storage.local.get('settings')).settings||{};
@@ -154,7 +166,8 @@ async function handle(message,sender){
       else {job.status='paused';job.message='上次浏览器处理已中断，点击继续可复用缓存。';}
       await store.set(jobId,job);
     }
-    return canUpgrade(job,config)?{...job,canUpgrade:true}:job||null;
+    const view=await preview(job);
+    return canUpgrade(job,config)?{...view,canUpgrade:true}:view||null;
   }
   if(message.type==='optimize'){
     if(!youtube||message.jobId!==jobId)return false;
@@ -174,11 +187,15 @@ async function handle(message,sender){
       const aligned=alignCachedCaptions(job,words);
       if(!aligned)return false;
       const marked={...aligned,timing,segmentationVersion:SEGMENTATION_VERSION};
-      if(!readabilityIssues(marked.cues).length){await store.set(jobId,marked);return false;}
+      const lengthOnly=job.segmentationVersion===1;
+      const needsUpgrade=lengthOnly ? marked.cues.some(tooLong) : readabilityIssues(marked.cues).length>0;
+      if(!needsUpgrade){
+        await store.set(jobId,marked);return false;
+      }
       await offscreen();
       await store.set(jobId,marked);
       const response=await chrome.runtime.sendMessage({target:'offscreen',type:'start',jobId,
-        raw:source.raw,metadata:source.metadata,key:current.apiKey,enabledEpoch:message.epoch,optimize:true});
+        raw:source.raw,metadata:source.metadata,key:current.apiKey,enabledEpoch:message.epoch,optimize:true,lengthOnly});
       if(response?.ok===false)await store.set(jobId,job);
       return Boolean(response?.ok);
     });
@@ -191,7 +208,7 @@ async function handle(message,sender){
   if(message.type==='start'||message.type==='import'||message.type==='importText'){
     const epoch=config.enabledEpoch||0;await assertEnabled(epoch);
     if(!config.apiKey)throw new Error('请先在扩展设置页配置DeepSeek密钥。');
-    let existing=await readJob(jobId);if(message.type==='start'&&existing?.status==='complete')return existing;
+    let existing=await readJob(jobId);if(message.type==='start'&&existing?.status==='complete')return preview(existing);
     const force=message.type==='start'&&message.force===true;
     const canForce=job=>youtube&&message.jobId===jobId&&job?.jobId===jobId&&job.videoId===videoId&&
       ['failed','paused','cancelled'].includes(job.status)&&!job.connectionFailure;
@@ -219,7 +236,7 @@ async function handle(message,sender){
       if(force&&(!canForce(await readJob(jobId))||await store.get(baseId+':active')!==jobId))
         throw new Error('翻译状态已变化。');
       await store.set(baseId+':active',jobId);
-      existing=await readJob(jobId);if(existing?.status==='complete')return existing;
+      existing=await readJob(jobId);if(existing?.status==='complete')return preview(existing);
       const initial=existing||{jobId,videoId,metadata:source.metadata,cues:[],status:'queued',progress:0,
         message:sourceChanged?'字幕来源已变化，正在准备新的翻译任务。':'正在准备整句翻译。'};
       await store.set(jobId+':sourceData',{raw:source.raw,metadata:source.metadata});
@@ -230,7 +247,7 @@ async function handle(message,sender){
         seconds>0&&seconds<=60*quickMinutes(prefs.quickMinutes);
       const response=await chrome.runtime.sendMessage({target:'offscreen',type:'start',jobId,raw:source.raw,
         metadata:source.metadata,key:prefs.apiKey,enabledEpoch:epoch,quick,force});
-      if(!response?.ok)throw new Error(response?.error||'未能启动浏览器翻译线程。');return initial;
+      if(!response?.ok)throw new Error(response?.error||'未能启动浏览器翻译线程。');return preview(initial);
     });
   }
   if(message.type==='cancel'){
@@ -238,7 +255,7 @@ async function handle(message,sender){
     return {message:'当前API请求完成后停止，保留缓存。'};
   }
   if(message.type==='download'){
-    const job=await readJob(jobId);if(!job?.cues?.length)throw new Error('字幕尚未生成。');
+    const job=await preview(await readJob(jobId));if(!job?.cues?.length)throw new Error('字幕尚未生成。');
     await chrome.downloads.download({url:`data:application/x-subrip;charset=utf-8,${encodeURIComponent(srt(job.cues,message.bilingual))}`,filename:`${videoId}.${message.bilingual?'bilingual':'zh-CN'}.srt`,saveAs:true});return true;
   }
   throw new Error('不支持的操作。');
