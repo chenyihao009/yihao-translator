@@ -30,6 +30,7 @@ nav{display:flex;padding:4px;background:#e7ede8;border-radius:12px}
 nav a{font-size:15px;color:#475951;font-weight:560;padding:10px 17px;border-radius:9px}
 nav a[aria-current]{color:#163e2e;background:#fff;box-shadow:0 1px 4px #203f2c14}
 nav a:hover{text-decoration:none;color:#0e3324}
+.update-note{margin:0 0 20px;padding:14px 18px;border:1px solid var(--border);border-radius:10px;background:white;color:#475951;font-size:14px;line-height:1.8}.update-note a{text-decoration:underline}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) clamp(260px,23vw,320px);gap:24px;align-items:start}
 .screen{position:relative;overflow:hidden;border-radius:15px;background:#121b18;aspect-ratio:16/9;box-shadow:0 6px 20px #152f2010}
 video{display:block;width:100%;height:100%;object-fit:contain}
@@ -79,6 +80,7 @@ footer a{color:inherit;text-decoration:underline}
 <div class="heading"><h1>第一次安装与使用</h1>
 <nav aria-label="选择视频"><a href="./">新手安装 · 2 分钟</a><a href="./?video=settings">设置与更新 · 33 秒</a></nav>
 </div>
+<p class="update-note" id="update-note" hidden>视频演示的是手动更新方式。v0.1.17 新增固定的“重新加载插件”：更新原目录文件后，在“更多选项”点击；旧面板没有按钮时，进入原插件的“详情 → 扩展程序选项”，使用设置页下方的按钮，再刷新视频。<a href="https://github.com/chenyihao009/yihao-translator/blob/main/docs/UPDATE.md">查看更新图解</a>。</p>
 <div class="grid">
 <section aria-label="视频播放器">
 <div class="screen">
@@ -97,6 +99,7 @@ footer a{color:inherit;text-decoration:underline}
 </main>
 <script>
 const extra = new URLSearchParams(location.search).get('video') === 'settings';
+document.querySelector('#update-note').hidden = !extra;
 const title = extra ? '常用设置与更新' : '第一次安装与使用';
 const file = extra ? 'settings' : 'start';
 const chapters = extra ? [
