@@ -7,6 +7,7 @@
   let videoId='',state=null,settings={...DEFAULT_STYLE,updateHints:true,quickEnabled:true,quickMinutes:3,enabled:true,enabledEpoch:0,bilingual:true,visible:true,background:true,language:'auto'},panelOpen=false,changingEnabled=false;
   let host,root,captionHost,captionRoot,lastCaption='',checking=false,starting=false,errorMessage='';
   let actionEpoch=0,settingsRevision=0,settingsQueue=Promise.resolve();
+  let availableVersion=null,updateInfo=null,updateChecking=false,lastUpdateStatus=0,updateHint='',applyingUpdate=false;
   const id=()=>new URL(location.href).searchParams.get('v')||'';
   const ask=async message=>{
     const response=await chrome.runtime.sendMessage({...message,videoId:id()});
@@ -22,13 +23,31 @@
     section.append(summary);return section;
   }
   async function checkUpdate(){
+    checkLocalUpdate(true);
     if(!panelOpen||!settings.enabled||!settings.updateHints)return;
     try{
-      const version=await ask({type:'checkUpdate'});
-      const link=root.querySelector('#updateNotice');
-      link.hidden=!version||!settings.enabled||!settings.updateHints;
-      if(version)link.textContent='下载新版 v'+version+'（ZIP）';
+      availableVersion=await ask({type:'checkUpdate'});renderUpdate();
     }catch{}
+  }
+  async function checkLocalUpdate(force=false){
+    if(!panelOpen||document.visibilityState!=='visible'||updateChecking||(!force&&Date.now()-lastUpdateStatus<8000))return;
+    updateChecking=true;lastUpdateStatus=Date.now();
+    try{updateInfo=await ask({type:'updateStatus'});renderUpdate();}catch{}
+    finally{updateChecking=false;}
+  }
+  function renderUpdate(){
+    if(!root)return;
+    const box=root.querySelector('#updateBox');if(!box)return;
+    const ready=updateInfo?.readyVersion,download=updateInfo?.download;
+    const showDownload=availableVersion&&settings.enabled&&settings.updateHints&&!ready;
+    box.hidden=!ready&&!download&&!showDownload&&!updateHint;
+    const notice=root.querySelector('#updateNotice');notice.hidden=!showDownload;
+    if(showDownload)notice.textContent='下载新版 v'+availableVersion+'（ZIP）';
+    const apply=root.querySelector('#applyUpdate');apply.hidden=!ready;apply.disabled=applyingUpdate;
+    apply.textContent=applyingUpdate?'正在应用新版…':'应用新版并刷新本页';
+    root.querySelector('#updateText').textContent=updateHint||(ready?'新版 v'+ready+' 文件已就绪，点击下方应用。':download?
+      '下载后还需安装：全部解压 → 运行 YIHAO-Updater.exe → 备份并更新原目录。仅刷新视频不会更新插件。':'');
+    root.querySelector('#updateHelp').hidden=!download&&!ready&&!updateHint;
   }
   function mount(){
     if(host?.isConnected)return;
@@ -99,15 +118,30 @@
     const stop=element('button','停止',{id:'stop',class:'link'});stop.onclick=async()=>{try{const result=await ask({type:'cancel'});errorMessage='';root.querySelector('#message').textContent=result.message;}catch(error){showError(error);}};
     statusActions.append(connect,stop,force);status.append(statusActions,element('progress','',{id:'progress',max:'100',value:'0'}));panel.append(status);
 
-    const notice=element('button','',{id:'updateNotice',class:'link'});
-    notice.hidden=true;notice.style.marginTop='10px';
+    const updateBox=element('div','',{id:'updateBox'});updateBox.hidden=true;updateBox.style.marginTop='10px';
+    const notice=element('button','',{id:'updateNotice',class:'link'});notice.hidden=true;
     notice.onclick=async event=>{
       if(!event.isTrusted||notice.disabled||notice.hidden)return;
       notice.disabled=true;
-      try{await ask({type:'downloadUpdate'});}
+      try{
+        const result=await ask({type:'downloadUpdate'});
+        if(!result)throw new Error('没有可下载的新版。');
+        updateInfo={...updateInfo,download:result};updateHint='';renderUpdate();
+      }
       catch{showError(new Error('下载未开始，请稍后重试。'));}
       finally{notice.disabled=false;}
-    };panel.append(notice);
+    };
+    const updateText=element('p','',{id:'updateText',class:'hint',role:'status'});
+    const applyUpdate=element('button','应用新版并刷新本页',{id:'applyUpdate',class:'link'});applyUpdate.hidden=true;
+    applyUpdate.onclick=async event=>{
+      if(!event.isTrusted||applyingUpdate||!updateInfo?.readyVersion)return;
+      applyingUpdate=true;updateHint='';renderUpdate();
+      try{await ask({type:'reloadUpdatedExtension'});}
+      catch(error){applyingUpdate=false;updateHint=error.message;renderUpdate();}
+    };
+    const updateHelp=element('button','查看更新步骤',{id:'updateHelp',class:'link'});updateHelp.style.marginTop='6px';
+    updateHelp.onclick=()=>ask({type:'openUpdateHelp'}).catch(showError);
+    updateBox.append(notice,updateText,applyUpdate,element('br'),updateHelp);panel.append(updateBox);
     const styleOptions=makeSection('styleOptions','字幕样式'),styleBody=element('div','',{class:'sectionBody'});
     const preview=element('div','',{id:'stylePreview',class:'preview','aria-label':'双语字幕样式预览'});
     preview.append(element('div','让每句话完整呈现。',{class:'primary'}),element('div','Keep every sentence complete.',{class:'secondary'}));styleBody.append(preview);
@@ -152,7 +186,14 @@
     advanced.append(updates,element('p','打开面板时检查 GitHub，每天最多一次。',{class:'hint'}));
     moreBody.append(advanced);
     const tools=element('div','',{class:'tools'}),help=element('button','使用教程',{class:'link'});help.onclick=()=>ask({type:'openHelp'}).catch(showError);
-    tools.append(help);moreBody.append(tools,element('p','',{id:'notes'}));moreOptions.append(moreBody);panel.append(moreOptions);
+    const reloadPlugin=element('button','重新加载插件',{id:'reloadPlugin',class:'link',title:'重新加载插件并刷新本视频，保留设置和缓存。'});
+    reloadPlugin.onclick=async event=>{
+      if(!event.isTrusted||applyingUpdate)return;
+      applyingUpdate=true;updateHint='正在重新加载插件…';render();
+      try{await ask({type:'reloadExtension'});}
+      catch(error){applyingUpdate=false;updateHint='';showError(error);}
+    };
+    tools.append(reloadPlugin,help);moreBody.append(tools,element('p','',{id:'notes'}));moreOptions.append(moreBody);panel.append(moreOptions);
     panel.append(element('small','v'+chrome.runtime.getManifest().version,{id:'version',title:'当前安装版本'}));
     const dialog=element('dialog','',{id:'styleDialog','aria-labelledby':'styleTitle'}),dialogTop=element('div','',{class:'top'});
     dialogTop.append(element('h2','字幕样式',{id:'styleTitle'}));const dialogClose=element('button','×',{class:'close','aria-label':'关闭样式设置'});dialogClose.onclick=()=>dialog.close();dialogTop.append(dialogClose);dialog.append(dialogTop);
@@ -220,7 +261,7 @@
     root.querySelector('#enabled').checked=settings.enabled;root.querySelector('#enabled').disabled=changingEnabled;root.querySelector('#enabled').setAttribute('aria-checked',String(settings.enabled));
     root.querySelector('#launcher').textContent=settings.enabled?'YIHAO 翻译器':'YIHAO 翻译器 · 已关闭';root.querySelector('#launcher').setAttribute('aria-expanded',String(panelOpen));
     root.querySelector('#updateHints').checked=settings.updateHints;
-    if(!settings.updateHints||!settings.enabled)root.querySelector('#updateNotice').hidden=true;
+    renderUpdate();
     root.querySelector('#quickEnabled').checked=settings.quickEnabled;
     root.querySelector('#quickLimit').hidden=!settings.quickEnabled;
     root.querySelector('#quickMinutes').value=settings.quickMinutes;
@@ -246,6 +287,7 @@
     root.querySelector('#styleHint').textContent=`中文主字幕 · 原文在下，字号 ${Math.round(settings.sourceScale*100)}%。`;
     root.querySelector('#stylePreview .secondary').hidden=!settings.bilingual;
     const active=['queued','analyzing','translating','reviewing'].includes(state?.status),complete=state?.status==='complete';
+    root.querySelector('#reloadPlugin').disabled=applyingUpdate||starting||active;
     const stopping=active&&state.enabledEpoch!==undefined&&state.enabledEpoch!==settings.enabledEpoch;
     const resumable=state?.cues?.length||state?.plan||['paused','cancelled'].includes(state?.status);
     root.querySelector('#start').textContent=!settings.enabled?'翻译已关闭':starting?'正在准备…':stopping?'正在停止…':active?(state.status==='reviewing'?'正在审校…':'正在翻译…'):complete?(settings.visible?'字幕已就绪':'显示字幕'):resumable?'继续翻译':'开始翻译';
@@ -324,7 +366,7 @@
       if(force||!settings.keyConfigured)settings=await ask({type:'settings'});
       const job=await ask({type:'find'});
       if(next!==id())return;
-      state=job||null;render();captions();checkCachedCaptions(job);
+      state=job||null;render();captions();checkCachedCaptions(job);checkLocalUpdate();
     }catch(error){showError(error);}finally{checking=false;}
   }
   chrome.runtime.onMessage.addListener((message,sender)=>{

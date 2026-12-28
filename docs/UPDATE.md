@@ -1,25 +1,33 @@
 # 更新 YIHAO 翻译器
 
-[▶ 常用设置与更新（33 秒）](https://chenyihao009.github.io/yihao-translator/?video=settings)　点「用 Windows 工具更新」或「手动覆盖旧文件」，直接看对应步骤。
+[下载 YIHAO-Translator.zip](https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip) · [设置与更新视频](https://chenyihao009.github.io/yihao-translator/?video=settings)
 
-[下载 YIHAO-Translator.zip](https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip)，选择 **全部解压**。若已从插件下载，直接解压即可。
+**下载成功还没有安装。** 必须把新版文件写到 Chrome 正在加载的原目录，再重新加载扩展。仅刷新 YouTube 不会替换或重载插件。
 
-**保留原扩展、原文件夹和同一个 Chrome 用户。** 这样通常能保留密钥、样式和翻译进度。请先等待翻译结束或停止任务。
+## 1. 安装新版文件
 
-## Windows 更新
+先等翻译结束或停止任务。把 ZIP **全部解压**，运行 `YIHAO-Updater.exe`，核对 Chrome 原来加载的插件文件夹，点击 **备份并更新**。工具只替换文件，不会自动执行下载的程序或操作 Chrome。
 
-双击 `YIHAO-Updater.exe`，核对原来的插件文件夹，点击 **备份并更新**。找不到时，可把原插件文件夹拖到窗口里。
+工具无法运行时，打开包内的 `YIHAO-Extension`，把**里面的全部文件和子文件夹**复制到 Chrome 原来加载的插件目录，替换同名文件。两个 `manifest.json` 应该重合，不能只解压到下载文件夹或套一层新目录。
 
-## 自动更新失败时
+找不到原目录时，打开 `chrome://extensions`，在原插件的详情里查看加载位置。保留原扩展、原文件夹与同一个 Chrome 用户，通常能保留密钥、样式和翻译进度。不要移除后重装。
 
-工具未签名。若 Windows 拦截、自动更新失败或使用其他系统，可以直接手动更新，**无需重新下载**。
+## 2. 点击“重新加载插件”
 
-1. 打开刚才解压出来的 `YIHAO-Extension`。找到原来加载的插件文件夹，可在 Chrome 扩展详情查看路径。
-2. 备份原文件夹。把新版文件夹**里面的所有文件和子文件夹**复制到原文件夹，替换同名文件。两边的 `manifest.json` 应该重合。
+**面板里已能看到新按钮：** YouTube → YIHAO翻译器 → 更多选项 → **重新加载插件**。它会重载插件并刷新当前视频，不要求磁盘版本号必须更高，也不会刷新其他标签页。请先等翻译结束或停止任务。
 
-## 最后两步
+**面板还是旧版、没有按钮：** 打开 `chrome://extensions` → 原插件“详细信息” → **扩展程序选项**。设置页会读取刚覆盖的新文件，页面下方有 **重新加载插件**。点击后回到YouTube刷新视频。保持开发者模式开启，保留原卡片，无需删除重装。
 
-1. 打开 `chrome://extensions`，保持开发者模式开启，点击原卡片的 **重新加载** 图标。
-2. 刷新 YouTube 视频，打开翻译器。右下角看到 **v0.1.15** 就更新好了。
+也可以直接在扩展管理页的原卡片点击圆形“重新加载”图标。
 
-自动更新工具会把被覆盖的文件备份到 `%LOCALAPPDATA%\YIHAO-Translator\Backups`。
+![设置页下方固定提供重新加载插件按钮](assets/settings-page.png)
+
+最后核对面板右下角的版本号。看到 **v0.1.17** 才说明本次更新已经生效。更新工具若显示“此目录已是0.1.17”，表示文件已替换，可以直接执行这一步。目录里的文件还是旧版时，刷新按钮不会替你下载或安装，请先完成第1步。
+
+## 更新后仍是旧版
+
+- 原插件卡片的加载目录是否与更新工具选择的目录相同？不要更新另一份源码或下载目录。
+- 是否只刷新了视频，而没有重新加载扩展？可以打开扩展设置页，使用刚覆盖的新文件里的“重新加载插件”按钮，或在原卡片点击重载图标。
+- 是否同时加载了两份插件？确认正在使用的卡片和面板版本，保留原卡片。
+
+更新工具会把被覆盖的文件备份到 `%LOCALAPPDATA%\YIHAO-Translator\Backups`。更新失败时保留备份，用同一 ZIP 的文件手动覆盖即可，无需重新下载。

@@ -116,7 +116,7 @@ namespace Yihao {
             info.Text="原插件文件夹";
             detail.ForeColor=Muted;
             if(item.Version>=update.Version) {
-                detail.Text=item.Version==update.Version?"此目录已是 v"+update.Version+"。如界面未变化，请重新加载扩展。":
+                detail.Text=item.Version==update.Version?"文件已是 v"+update.Version+"。请打开 Chrome 扩展详情 → 扩展程序选项，\n点击页面下方的“重新加载插件”，再刷新 YouTube。":
                     "此目录的版本为 v"+item.Version+"，比更新包新，已阻止降级。";
                 return;
             }
@@ -165,7 +165,7 @@ namespace Yihao {
             paths.Visible=browse.Visible=false;
             detail.ForeColor=Muted;
             detail.Height=info.Height;
-            detail.Text="点击 YIHAO 翻译器卡片上的重新加载图标，确认版本为 v"+update.Version+"。";
+            detail.Text="原插件详情 → 扩展程序选项 → 重新加载插件。确认版本为 v"+update.Version+"。";
             address.Visible=next.Visible=true;
             primary.Text="完成";primary.Enabled=true;
             export.Text="复制扩展管理页地址";

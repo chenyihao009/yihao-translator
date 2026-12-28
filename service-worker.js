@@ -20,9 +20,11 @@ const ready=(async()=>{
   await chrome.storage.local.setAccessLevel({accessLevel:'TRUSTED_CONTEXTS'});
   const config=(await chrome.storage.local.get('settings')).settings||{};
   await store.set('translation-control',{enabled:config.enabled!==false,epoch:config.enabledEpoch||0});
+  await completePendingUpdate();
 })();
-let creating,transitions=Promise.resolve();
+let creating,transitions=Promise.resolve(),applyingUpdate=false;
 const transition=action=>{const result=transitions.catch(()=>{}).then(action);transitions=result;return result;};
+function assertNotApplying(){if(applyingUpdate)throw new Error('正在应用新版，请稍后再开始翻译。');}
 const quickMinutes=value=>Number.isFinite(value)?Math.max(1,Math.min(15,Math.round(value))):3;
 const publicSettings=value=>({updateHints:value.updateHints!==false,quickEnabled:value.quickEnabled!==false,quickMinutes:quickMinutes(value.quickMinutes),enabled:value.enabled!==false,enabledEpoch:value.enabledEpoch||0,bilingual:value.bilingual??true,visible:value.visible??true,fontSize:value.fontSize??28,
   sourceScale:value.sourceScale??.6,background:value.background??true,mainColor:value.mainColor||'#ffffff',sourceColor:value.sourceColor||'#c6cbd0',
@@ -57,12 +59,52 @@ async function assertEnabled(epoch){
 const VERSION_URL='https://raw.githubusercontent.com/chenyihao009/yihao-translator/main/manifest.json';
 const PACKAGE_URL='https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip';
 let versionCheck;
+function versionParts(version){
+  if(typeof version!=='string'||!/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){0,3}$/.test(version))return null;
+  const parts=version.split('.').map(Number);
+  return parts.some(n=>n>65535)?null:parts;
+}
 function newer(version,local){
-  if(typeof version!=='string'||!/^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){0,3}$/.test(version))return false;
-  const a=version.split('.').map(Number),b=local.split('.').map(Number);
-  if(a.some(n=>n>65535))return false;
+  const a=versionParts(version),b=versionParts(local);if(!a||!b)return false;
   for(let i=0;i<4;i++)if((a[i]||0)!==(b[i]||0))return (a[i]||0)>(b[i]||0);
   return false;
+}
+function ordinaryVideo(url){
+  try{
+    const parsed=new URL(url);
+    if(parsed.origin==='https://www.youtube.com'&&parsed.pathname==='/watch'){
+      const id=parsed.searchParams.get('v');if(/^[A-Za-z0-9_-]{11}$/.test(id||''))return id;
+    }
+  }catch{}
+  return null;
+}
+async function completePendingUpdate(){
+  try{
+    const marker=await store.get('update-apply');if(!marker)return;
+    // Consume first, including stale/failed reloads. Never loop on startup.
+    await store.remove('update-apply');
+    const current=chrome.runtime.getManifest().version;
+    if(!Number.isInteger(marker.tabId)||!versionParts(marker.expectedVersion)||!versionParts(current)||
+        newer(marker.expectedVersion,current)||!ordinaryVideo(marker.url))return;
+    const tab=await chrome.tabs.get(marker.tabId);
+    if(tab&&ordinaryVideo(tab.url)===ordinaryVideo(marker.url))await chrome.tabs.reload(marker.tabId);
+  }catch{} // A closed/navigated tab must not interfere with initialization.
+}
+async function localVersion(){
+  try{
+    const current=chrome.runtime.getManifest();
+    const response=await fetch(chrome.runtime.getURL('manifest.json')+'?t='+Date.now(),{
+      cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(3000)});
+    if(!response.ok)return null;
+    const manifest=await response.json();
+    if(manifest?.manifest_version!==3||manifest.short_name!==current.short_name||
+        manifest.name!==current.name||!versionParts(manifest.version))return null;
+    return manifest.version;
+  }catch{return null;} // This checks local extension files only; an error is silent.
+}
+async function readyVersion(){
+  const version=await localVersion();
+  return newer(version,chrome.runtime.getManifest().version)?version:null;
 }
 async function latestVersion(){
   const previous=await store.get('version-check'),now=Date.now();
@@ -95,21 +137,58 @@ async function handle(message,sender){
     versionCheck??=latestVersion().finally(()=>{versionCheck=null;});
     return versionCheck;
   }
+  if(message.type==='updateStatus'){
+    const currentVersion=chrome.runtime.getManifest().version,download=await store.get('update-download');
+    return {currentVersion,readyVersion:await readyVersion(),
+      ...(Number.isInteger(download?.downloadId)&&download.downloadId>=0&&newer(download.version,currentVersion)
+        ?{download:{downloadId:download.downloadId,version:download.version}}:{})};
+  }
   if(message.type==='downloadUpdate'){
     if(!youtube||config.updateHints===false||config.enabled===false)return false;
     const current=chrome.runtime.getManifest().version;
-    if(!newer((await store.get('version-check'))?.version,current))return false;
-    await chrome.downloads.download({url:PACKAGE_URL,conflictAction:'uniquify'});
-    return true;
+    const version=(await store.get('version-check'))?.version;
+    if(!newer(version,current))return false;
+    const downloadId=await chrome.downloads.download({url:PACKAGE_URL,conflictAction:'uniquify'});
+    const download={downloadId,version};
+    await store.set('update-download',download);
+    return download;
+  }
+  if(message.type==='reloadUpdatedExtension'||message.type==='reloadExtension'){
+    const permanent=message.type==='reloadExtension';
+    const fromSettings=permanent&&internal&&sender.url?.split(/[?#]/)[0]===chrome.runtime.getURL('settings.html');
+    if(!fromSettings&&(!youtube||!Number.isInteger(sender.tab.id)||!ordinaryVideo(sender.url)))
+      throw new Error(permanent?'请在翻译器面板或扩展设置页重新加载插件。':'请在YouTube普通视频页应用新版。');
+    return transition(async()=>{
+      assertNotApplying();
+      const version=permanent?await localVersion():await readyVersion();
+      if(!version)throw new Error(permanent?'无法读取插件文件，请确认原目录文件完整后再试。':'新版文件还未替换到原插件目录，请先运行更新工具或覆盖原目录。');
+      if(permanent&&newer(chrome.runtime.getManifest().version,version))throw new Error('原目录文件比当前运行版本旧，请先覆盖新版文件，避免降级。');
+      let tab;
+      if(!fromSettings){
+        tab=await chrome.tabs.get(sender.tab.id);
+        if(!tab||ordinaryVideo(tab.url)!==ordinaryVideo(sender.url))throw new Error('目标视频已切换，请重新打开视频面板。');
+      }
+      if((await chrome.runtime.getContexts({contextTypes:['OFFSCREEN_DOCUMENT']})).length){
+        const status=await chrome.runtime.sendMessage({target:'offscreen',type:'updateStatus'});
+        if(!status?.ok||typeof status.busy!=='boolean')throw new Error(status?.error||'暂未确认翻译线程状态，请稍后重试。');
+        if(status.busy)throw new Error('请先等待翻译结束或停止后，再应用新版。');
+      }
+      applyingUpdate=true;
+      try{await store.set('update-apply',{...(tab?{tabId:tab.id,url:tab.url}:{}),expectedVersion:version});}
+      catch(error){applyingUpdate=false;throw error;}
+      return {reloading:true};
+    });
   }
   if(message.type==='openSettings'){await chrome.tabs.create({url:chrome.runtime.getURL('settings.html')});return true;}
   if(message.type==='openHelp'){await chrome.tabs.create({url:chrome.runtime.getURL('help.html')});return true;}
+  if(message.type==='openUpdateHelp'){await chrome.tabs.create({url:chrome.runtime.getURL('help.html#update')});return true;}
   if(message.type==='listVideoTabs'){
     if(!internal)throw new Error('请在扩展设置中选择视频。');
     return (await chrome.tabs.query({url:'https://www.youtube.com/watch*'})).filter(tab=>/^[A-Za-z0-9_-]{11}$/.test(new URL(tab.url).searchParams.get('v')||''))
       .map(tab=>({tabId:tab.id,videoId:new URL(tab.url).searchParams.get('v'),title:tab.title||'YouTube视频'}));
   }
   if(message.type==='advancedImport'){
+    assertNotApplying();
     if(!internal||!Number.isInteger(message.tabId))throw new Error('请先选择目标视频标签页。');
     const tab=await chrome.tabs.get(message.tabId);
     if(!/^https:\/\/www\.youtube\.com\/watch\?/.test(tab.url||''))throw new Error('目标标签页不是普通YouTube视频。');
@@ -170,8 +249,10 @@ async function handle(message,sender){
     return canUpgrade(job,config)?{...view,canUpgrade:true}:view||null;
   }
   if(message.type==='optimize'){
+    assertNotApplying();
     if(!youtube||message.jobId!==jobId)return false;
     return transition(async()=>{
+      assertNotApplying();
       const current=await settings(),job=await readJob(jobId);
       if(!canUpgrade(job,current)||job.jobId!==jobId||job.videoId!==videoId||
           message.epoch!==(current.enabledEpoch||0)||await videoLanguage(videoId)!==language||
@@ -206,6 +287,7 @@ async function handle(message,sender){
     return [...new Set(rankTracks(meta).map(t=>t.languageCode))];
   }
   if(message.type==='start'||message.type==='import'||message.type==='importText'){
+    assertNotApplying();
     const epoch=config.enabledEpoch||0;await assertEnabled(epoch);
     if(!config.apiKey)throw new Error('请先在扩展设置页配置DeepSeek密钥。');
     let existing=await readJob(jobId);if(message.type==='start'&&existing?.status==='complete')return preview(existing);
@@ -231,6 +313,7 @@ async function handle(message,sender){
     if(force&&sourceChanged)throw new Error('字幕来源已变化，请重新开始翻译。');
     jobId=sourceJobId;
     return transition(async()=>{
+      assertNotApplying();
       await assertEnabled(epoch);
       if(await videoLanguage(videoId)!==language)throw new Error('字幕语言已切换，请重新点击开始翻译。');
       if(force&&(!canForce(await readJob(jobId))||await store.get(baseId+':active')!==jobId))
@@ -262,7 +345,12 @@ async function handle(message,sender){
 }
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(message.target==='offscreen')return;
-  handle(message,sender).then(data=>reply({ok:true,data})).catch(error=>reply({ok:false,error:error.message}));return true;
+  handle(message,sender).then(data=>{
+    reply({ok:true,data});
+    if(['reloadUpdatedExtension','reloadExtension'].includes(message.type)&&data?.reloading)setTimeout(()=>{
+      try{chrome.runtime.reload();}catch{applyingUpdate=false;store.remove('update-apply').catch(()=>{});}
+    },100);
+  }).catch(error=>reply({ok:false,error:error.message}));return true;
 });
 chrome.action.onClicked.addListener(async tab=>{
   if(/^https:\/\/www\.youtube\.com\//.test(tab.url||'')){

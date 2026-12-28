@@ -1,13 +1,15 @@
 [![下载 YIHAO 翻译器最新版（ZIP）](docs/assets/download.svg)](https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip)
 
-### 最新版 `v0.1.15`　<sub>2026-12-22</sub>
+### 最新版 `v0.1.17`　<sub>2026-12-28</sub>
 
-- 每条中文字幕最多 **30 个汉字**，长句按意思分开。
-- 双语字幕同步切换，下载的 SRT 也保留相同断句。
+- “更多选项”和设置页固定提供 **重新加载插件** 按钮。
+- 更新原目录文件后点击即可应用，保留密钥、样式和字幕缓存。
 
 ---
 
 [▶ 新手安装 2分钟](https://chenyihao009.github.io/yihao-translator/)　 [▶ 设置与更新 33秒](https://chenyihao009.github.io/yihao-translator/?video=settings)
+
+<sub>视频演示手动更新方式；新版也可用设置页的“重新加载插件”，见[更新图解](docs/UPDATE.md)。</sub>
 
 <details>
 <summary>图文教程与常见问题</summary>

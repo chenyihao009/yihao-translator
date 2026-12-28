@@ -5,7 +5,7 @@ worker.onmessage = event => {
   const message=event.data;
   if(message.type==='ack'){
     const item=pending.get(message.requestId);
-    if(item){clearTimeout(item.timeout);pending.delete(message.requestId);item.reply({ok:message.ok,error:message.error});}
+    if(item){clearTimeout(item.timeout);pending.delete(message.requestId);item.reply({ok:message.ok,error:message.error,...(typeof message.busy==='boolean'?{busy:message.busy}:{})});}
     return;
   }
   chrome.runtime.sendMessage({target:'background',...message}).catch(()=>{});

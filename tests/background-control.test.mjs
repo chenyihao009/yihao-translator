@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import * as recovery from '../recovery.js';
 import * as core from '../core.js';
 import * as translationText from '../translation-text.js';
+import * as review from '../review.js';
 
 // Exercise the registered runtime listener with isolated Chrome/storage mocks.
 // The placeholder credential exists only in this test; no real key or API is used.
@@ -29,11 +30,12 @@ async function until(predicate, description) {
   assert.fail(`Background did not reach: ${description}`);
 }
 
-function harness({offscreenExists = true,versionFetch,version="0.1.10"} = {}) {
+function harness({offscreenExists = true,versionFetch,diskFetch,diskVersion,offscreenStatus={ok:true,busy:false},
+  version="0.1.10",initialRecords=[]} = {}) {
   const copy = value => value === undefined ? undefined : structuredClone(value);
   let config = {enabled:true, enabledEpoch:10, apiKey:placeholderKey, fontSize:28};
-  const records = new Map(), storeWrites = [], settingsWrites = [], tabMessages = [], runtimeMessages = [], acquisitions = [];
-  const queries = [], accessLevels = [], createdOffscreens = [], downloads = [];
+  const records = new Map(initialRecords), storeWrites = [], settingsWrites = [], tabMessages = [], runtimeMessages = [], acquisitions = [];
+  const queries = [], accessLevels = [], createdOffscreens = [], downloads = [],reloadedTabs=[],createdTabs=[],timers=[],events=[],localFetches=[];
   let listener, writing = 0, maxWriting = 0;
   const tabs = [
     {id:1, url:`https://www.youtube.com/watch?v=${videoId}`, title:'Synthetic video one'},
@@ -57,9 +59,10 @@ function harness({offscreenExists = true,versionFetch,version="0.1.10"} = {}) {
       }
     }},
     runtime:{
-      id:'test-extension-id', getManifest:()=>({version,short_name:'YIHAO 翻译器'}), getURL:path => `chrome-extension://test-extension-id/${path}`,
+      id:'test-extension-id', getManifest:()=>({version,name:'YIHAO 翻译器 · YouTube 双语字幕',short_name:'YIHAO 翻译器'}), getURL:path => `chrome-extension://test-extension-id/${path}`,
       getContexts: async () => offscreenExists ? [{contextType:'OFFSCREEN_DOCUMENT'}] : [],
-      sendMessage: async message => { runtimeMessages.push(copy(message)); return {ok:true}; },
+      sendMessage: async message => { runtimeMessages.push(copy(message)); return message.type==='updateStatus'?copy(offscreenStatus):{ok:true}; },
+      reload:()=>{events.push({type:'runtimeReload'});},
       onMessage:{addListener:value => { listener = value; }}
     },
     offscreen:{createDocument:async options => { createdOffscreens.push(copy(options)); offscreenExists = true; }},
@@ -71,9 +74,9 @@ function harness({offscreenExists = true,versionFetch,version="0.1.10"} = {}) {
       },
       sendMessage: async (tabId, message) => { tabMessages.push({tabId, message:copy(message)}); },
       get: async tabId => copy(tabs.find(tab => tab.id === tabId)),
-      create: async () => {}, reload: async () => {}
+      create: async options => {createdTabs.push(copy(options));}, reload: async tabId => {reloadedTabs.push(tabId);}
     },
-    downloads:{download:async options => {downloads.push(copy(options));}},
+    downloads:{download:async options => {downloads.push(copy(options));return downloads.length+100;}},
     action:{onClicked:{addListener:() => {}}}
   };
   const source = {
@@ -82,14 +85,25 @@ function harness({offscreenExists = true,versionFetch,version="0.1.10"} = {}) {
       finish:(raw = {events:[{tStartMs:0, dDurationMs:1000, segs:[{utf8:'A complete sentence.'}]}]}) =>
         resolve({metadata:{id, title:'Synthetic control test', duration:2}, raw:copy(raw)})}))
   };
-  vm.runInNewContext(backgroundSource, {__deps:{recovery,translationText,source, core, store}, fetch:versionFetch,AbortSignal,chrome, URL, TextEncoder, crypto:webcrypto}, {filename:backgroundUrl.pathname});
+  const fetch=async(url,options)=>{
+    if(String(url).startsWith(chrome.runtime.getURL('manifest.json')+'?t=')){
+      localFetches.push({url,options});
+      if(diskFetch)return diskFetch(url,options);
+      return {ok:true,json:async()=>({...chrome.runtime.getManifest(),manifest_version:3,version:diskVersion??version})};
+    }
+    if(versionFetch)return versionFetch(url,options);
+    throw new Error('No external network in tests');
+  };
+  vm.runInNewContext(backgroundSource, {__deps:{recovery,translationText,source, core, store}, fetch,AbortSignal,chrome, URL, TextEncoder, crypto:webcrypto,
+    setTimeout:(callback,delay)=>{timers.push({callback,delay});return timers.length;}}, {filename:backgroundUrl.pathname});
   assert.equal(typeof listener, 'function');
   const sender = {id:chrome.runtime.id, url:tabs[0].url, tab:copy(tabs[0])};
-  const request = message => new Promise(resolve => {
-    assert.equal(listener(copy(message), copy(sender), response => resolve(copy(response))), true);
+  const request = (message,from=sender) => new Promise(resolve => {
+    assert.equal(listener(copy(message), copy(from), response => {events.push({type:'reply',message:message.type,response:copy(response)});resolve(copy(response));}), true);
   });
   const save = settings => request({type:'saveSettings', settings});
   return {records, storeWrites, settingsWrites, tabMessages, runtimeMessages, acquisitions, queries, accessLevels, createdOffscreens, downloads,
+    tabs,reloadedTabs,createdTabs,timers,events,localFetches,sender,
     request, save, config:() => copy(config), maxWriting:() => maxWriting,
     acquisition:(index = 0) => until(() => acquisitions[index], `pending caption acquisition ${index + 1}`),
     starts:() => runtimeMessages.filter(message => message.type === 'start')};
@@ -418,9 +432,261 @@ test('only a requested upgrade downloads the fixed all-in-one ZIP',async()=>{
   await request();assert.equal(h.downloads.length,0);
   h.records.set('version-check',{at:Date.now(),version:'0.1.14'});
   await h.request({type:'checkUpdate'});assert.equal(h.downloads.length,0);
-  await request();
+  const result=await request();
+  assert.deepEqual(result,{ok:true,data:{downloadId:101,version:'0.1.14'}});
+  assert.deepEqual(h.records.get('update-download'),result.data,'Starting a ZIP download persists only its id/version, not an applied state');
+  assert.equal(h.records.has('update-apply'),false);
+  assert.equal(h.timers.length,0);
   assert.deepEqual(h.downloads,[{url:'https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip',conflictAction:'uniquify'}]);
   await h.save({updateHints:false});await request();assert.equal(h.downloads.length,1);
+});
+
+test('local update status reports runtime and strictly newer disk versions without any remote check',async()=>{
+  for(const [local,disk,expected] of [['0.1.15','0.1.16','0.1.16'],['0.1.9','0.1.10','0.1.10'],
+    ['1','1.0.0',null],['0.1.16','0.1.15',null],['0.1.15','0.1.15',null],['0.1.15','65536',null],
+    ['0.1.15','01.2',null],['0.1.15','0.1.16<script>',null]]){
+    const h=harness({version:local,diskVersion:disk,versionFetch:()=>assert.fail('Local update status must not contact GitHub')});
+    assert.deepEqual(await h.request({type:'updateStatus',url:'https://example.test/manifest.json',version:'99.0'}),
+      {ok:true,data:{currentVersion:local,readyVersion:expected}});
+    assert.equal(h.localFetches.length,1);
+    const call=h.localFetches[0];
+    assert.match(call.url,/^chrome-extension:\/\/test-extension-id\/manifest\.json\?t=\d+$/);
+    assert.equal(call.options.cache,'no-store');assert.equal(call.options.credentials,'omit');assert.equal(call.options.redirect,'error');
+    assert(!JSON.stringify(h.localFetches).includes(placeholderKey));assert(!JSON.stringify(h.localFetches).includes(videoId));
+    assert.equal(h.timers.length,0);assert.deepEqual(h.reloadedTabs,[]);
+  }
+});
+test('local manifest failures and other brands never claim a ready update or interrupt translation',async()=>{
+  for(const diskFetch of [async()=>{throw new Error('missing local file');},async()=>({ok:false}),
+    async()=>({ok:true,json:async()=>{throw new SyntaxError('partial copy');}}),
+    ...[{manifest_version:2},{short_name:'Other extension'},{name:'Other extension'},{version:'99999'}].map(patch=>async()=>({ok:true,json:async()=>({
+      manifest_version:3,short_name:'YIHAO 翻译器',name:'YIHAO 翻译器 · YouTube 双语字幕',version:'0.1.16',...patch})}))]){
+    const h=harness({version:'0.1.15',diskFetch});
+    assert.deepEqual(await h.request({type:'updateStatus'}),{ok:true,data:{currentVersion:'0.1.15',readyVersion:null}});
+    const result=await h.request({type:'importText',videoId,text:'1\n00:00:00,000 --> 00:00:01,000\nHello.\n'});
+    assert.equal(result.ok,true);assert.equal(h.starts().length,1);
+  }
+});
+test('download status survives panel reopen without claiming the downloaded ZIP is installed',async()=>{
+  const h=harness({version:'0.1.15'});
+  h.records.set('version-check',{at:Date.now(),version:'0.1.16'});
+  const download=await h.request({type:'downloadUpdate'});
+  const status=await h.request({type:'updateStatus'});
+  assert.deepEqual(status,{ok:true,data:{currentVersion:'0.1.15',readyVersion:null,download:download.data}});
+  const result=await h.request({type:'reloadUpdatedExtension',version:'99',url:'https://example.test/'});
+  assert.equal(result.ok,false);assert.match(result.error,/还未替换到原插件目录/);
+  assert.equal(h.records.has('update-apply'),false);assert.equal(h.timers.length,0);assert.deepEqual(h.reloadedTabs,[]);
+  h.records.set('update-download',{downloadId:101,version:'0.1.16',apiKey:placeholderKey,complete:true});
+  assert.deepEqual((await h.request({type:'updateStatus'})).data.download,{downloadId:101,version:'0.1.16'});
+});
+test('applying an update rejects a busy worker and does not toggle, cancel or mutate existing jobs',async()=>{
+  for(const offscreenStatus of [{ok:true,busy:true},{ok:false,error:'Worker unavailable'},{ok:true}]){
+    const h=harness({version:'0.1.15',diskVersion:'0.1.16',offscreenStatus});
+    const existing={status:'complete',cues:[{zh:'Keep subtitles.'}]};h.records.set('synthetic-job',existing);
+    const result=await h.request({type:'reloadUpdatedExtension'});
+    assert.equal(result.ok,false);
+    if(offscreenStatus.busy)assert.equal(result.error,'请先等待翻译结束或停止后，再应用新版。');
+    assert.deepEqual(h.records.get('synthetic-job'),existing);assert.equal(h.settingsWrites.length,0);
+    assert.equal(h.records.has('update-apply'),false);assert.equal(h.timers.length,0);
+    assert.deepEqual(h.runtimeMessages,[{target:'offscreen',type:'updateStatus'}]);
+    assert.equal(h.createdOffscreens.length,0);assert.deepEqual(h.reloadedTabs,[]);
+  }
+});
+test('an explicit apply validates the local disk, persists the originating tab, then replies before runtime reload',async()=>{
+  const h=harness({version:'0.1.15',diskVersion:'0.1.16'});
+  const result=await h.request({type:'reloadUpdatedExtension',version:'99.0',url:'https://example.test/'});
+  assert.deepEqual(result,{ok:true,data:{reloading:true}});
+  assert.deepEqual(h.records.get('update-apply'),{tabId:1,url:h.tabs[0].url,expectedVersion:'0.1.16'});
+  assert.deepEqual(h.runtimeMessages,[{target:'offscreen',type:'updateStatus'}]);
+  assert.equal(h.timers.length,1);assert.equal(h.timers[0].delay,100);
+  assert.deepEqual(h.events.map(event=>event.type),['reply']);
+  h.timers[0].callback();
+  assert.deepEqual(h.events.map(event=>event.type),['reply','runtimeReload']);
+  assert.deepEqual(h.reloadedTabs,[]);assert.deepEqual(h.createdTabs,[]);assert.equal(h.settingsWrites.length,0);
+});
+test('only the same extension on an ordinary YouTube video may explicitly apply an update',async()=>{
+  for(const from of [
+    {id:'different-extension',url:`https://www.youtube.com/watch?v=${videoId}`,tab:{id:1}},
+    {id:'test-extension-id',url:'chrome-extension://test-extension-id/settings.html'},
+    {id:'test-extension-id',url:'https://www.youtube.com/',tab:{id:1}},
+    {id:'test-extension-id',url:'https://www.youtube.com/shorts/'+videoId,tab:{id:1}},
+    {id:'test-extension-id',url:`https://www.youtube.com/watch?v=otherVideo2`,tab:{id:1}},
+    {id:'test-extension-id',url:`https://example.test/watch?v=${videoId}`,tab:{id:1}}
+  ]){
+    const h=harness({version:'0.1.15',diskVersion:'0.1.16'});
+    assert.equal((await h.request({type:'reloadUpdatedExtension'},from)).ok,false);
+    assert.equal(h.timers.length,0);assert.equal(h.records.has('update-apply'),false);
+  }
+});
+test('applying without an offscreen worker never creates one and blocks duplicate applies and new paid work',async()=>{
+  const h=harness({version:'0.1.15',diskVersion:'0.1.16',offscreenExists:false});
+  const results=await Promise.all([h.request({type:'reloadUpdatedExtension'}),h.request({type:'reloadUpdatedExtension'})]);
+  assert.deepEqual(results.map(result=>result.ok),[true,false]);assert.equal(h.timers.length,1);
+  for(const type of ['start','import','importText','optimize','advancedImport']){
+    const result=await h.request({type,videoId,text:'Hello',tabId:1});
+    assert.equal(result.ok,false);assert.match(result.error,/正在应用新版/);
+  }
+  assert.equal(h.acquisitions.length,0);assert.equal(h.starts().length,0);assert.equal(h.createdOffscreens.length,0);
+  assert.equal(h.runtimeMessages.length,0);assert.deepEqual(h.createdTabs,[]);
+});
+test('caption acquisition started before applying cannot dispatch after the update is reserved',async()=>{
+  const h=harness({version:'0.1.15',diskVersion:'0.1.16',offscreenExists:false});
+  const starting=h.request({type:'start',videoId}),caption=await h.acquisition();
+  assert.equal((await h.request({type:'reloadUpdatedExtension'})).ok,true);
+  caption.finish();
+  const result=await starting;assert.equal(result.ok,false);assert.match(result.error,/正在应用新版/);
+  assert.equal(h.starts().length,0);assert.equal(h.createdOffscreens.length,0);
+});
+test('successful reload consumes its marker and refreshes only the original tab still showing the same video',async()=>{
+  for(const [current,expected]of [['0.1.16','0.1.16'],['0.1.17','0.1.16'],['1','1.0.0']]){
+    const marker={tabId:1,url:`https://www.youtube.com/watch?v=${videoId}`,expectedVersion:expected};
+    const h=harness({version:current,initialRecords:[['update-apply',marker]]});
+    h.tabs[0].url+='&t=30';
+    await h.request({type:'settings'});
+    assert.deepEqual(h.reloadedTabs,[1]);assert.equal(h.records.has('update-apply'),false);
+    assert.deepEqual(h.createdTabs,[]);assert.deepEqual(h.queries,[]);assert.deepEqual(h.tabMessages,[]);assert.equal(h.timers.length,0);
+    const next=harness({version:current,initialRecords:[...h.records]});await next.request({type:'settings'});
+    assert.deepEqual(next.reloadedTabs,[],'A later background restart must not reload the tab again');
+  }
+});
+test('failed, stale, malformed or navigated startup markers are cleared without reloading any tab',async()=>{
+  const base={tabId:1,url:`https://www.youtube.com/watch?v=${videoId}`,expectedVersion:'0.1.16'};
+  for(const [marker,current,tabUrl]of [[base,'0.1.15'],[{...base,tabId:99},'0.1.16'],
+    [{...base,expectedVersion:'malformed'},'0.1.16'],[{...base,url:'https://example.test/'},'0.1.16'],
+    [base,'0.1.16','https://www.youtube.com/watch?v=otherVideo2'],[base,'0.1.16','https://www.youtube.com/'],
+    [base,'0.1.16','https://example.test/'],[{...base,tabId:'1'},'0.1.16']]){
+    const h=harness({version:current,initialRecords:[['update-apply',marker]]});
+    if(tabUrl)h.tabs[0].url=tabUrl;
+    await h.request({type:'settings'});
+    assert.equal(h.records.has('update-apply'),false);assert.deepEqual(h.reloadedTabs,[]);assert.equal(h.timers.length,0);
+    assert.deepEqual(h.createdTabs,[]);assert.deepEqual(h.queries,[]);
+  }
+});
+test('update help always opens the fixed local update anchor',async()=>{
+  const h=harness();assert.equal((await h.request({type:'openUpdateHelp',url:'https://example.test/'})).ok,true);
+  assert.deepEqual(h.createdTabs,[{url:'chrome-extension://test-extension-id/help.html#update'}]);
+});
+
+test('offscreen forwards the worker busy ACK to the matching background request',async()=>{
+  const source=await readFile(new URL('../offscreen.js',import.meta.url),'utf8'),posted=[],timers=[],responses=[];
+  let listener;
+  const worker={postMessage:message=>posted.push(structuredClone(message))};
+  const chrome={runtime:{id:'test-extension-id',onMessage:{addListener:value=>{listener=value;}},sendMessage:async()=>{}}};
+  vm.runInNewContext(source,{Worker:function(){return worker;},chrome,setTimeout:(callback)=>{timers.push(callback);return timers.length;},clearTimeout:()=>{}});
+  for(const busy of [false,true]){
+    assert.equal(listener({target:'offscreen',type:'updateStatus'},{id:chrome.runtime.id},response=>responses.push(structuredClone(response))),true);
+    const request=posted.at(-1);assert.equal(request.type,'updateStatus');
+    worker.onmessage({data:{type:'ack',requestId:request.requestId,ok:true,busy}});
+  }
+  assert.deepEqual(responses,[{ok:true,error:undefined,busy:false},{ok:true,error:undefined,busy:true}]);
+  assert.equal(listener({target:'offscreen',type:'updateStatus'},{id:'other-extension'},()=>assert.fail('Untrusted sender replied')),undefined);
+});
+test('real worker status stays busy after cancel until the in-flight task has actually exited',async()=>{
+  const workerUrl=new URL('../worker.js',import.meta.url);
+  const source=(await readFile(workerUrl,'utf8'))
+    .replace(/^import\s*\{([^}]+)\}\s*from\s*['"]\.\/(core|review|recovery|translation-text)\.js['"];?/gm,(_,names,file)=>`const {${names}}=__deps[${JSON.stringify(file)}];`)
+    .replace(/^import\s*\*\s*as\s+store\s+from\s*['"]\.\/store\.js['"];?/m,'const store=__deps.store;')
+    .replaceAll('import.meta.url',JSON.stringify(workerUrl.href));
+  const messages=[],records=new Map();let release;
+  const held=new Promise(resolve=>{release=resolve;}),self={postMessage:message=>messages.push(structuredClone(message))};
+  const store={get:()=>held,set:async(key,value)=>{records.set(key,structuredClone(value));},remove:async()=>{},translationControl:async()=>({enabled:true,epoch:1})};
+  vm.runInNewContext(source,{__deps:{core,review,recovery,'translation-text':translationText,store},self,URL,AbortSignal,AbortController,
+    fetch:()=>assert.fail('Status and stopped task must not call a provider')},{filename:workerUrl.pathname});
+  const send=message=>self.onmessage({data:message});
+  const status=requestId=>{send({type:'updateStatus',requestId});return messages.find(message=>message.requestId===requestId);};
+  assert.equal(status('idle').busy,false);
+  send({type:'start',requestId:'start',enabledEpoch:1,jobId:'held-job',raw:{events:[]},metadata:{id:videoId}});
+  assert.equal(status('running').busy,true);
+  send({type:'cancelAll',requestId:'cancel'});
+  assert.equal(status('stopping').busy,true,'Cancel acknowledgement does not imply the old API task has exited');
+  release(undefined);
+  await until(()=>records.get('held-job')?.status==='cancelled','cancelled worker task');await turn();
+  assert.equal(status('finished').busy,false);
+});
+
+test('permanent reload can refresh the same installed version even when translation and update hints are off',async()=>{
+  const h=harness({version:'0.1.16',diskVersion:'0.1.16',offscreenExists:false,
+    versionFetch:()=>assert.fail('Permanent reload must not check remote metadata')});
+  await h.save({enabled:false,updateHints:false});h.events.length=0;
+  const result=await h.request({type:'reloadExtension',version:'99',tabId:2,url:'https://example.test/'});
+  assert.deepEqual(result,{ok:true,data:{reloading:true}});
+  assert.deepEqual(h.records.get('update-apply'),{tabId:1,url:h.tabs[0].url,expectedVersion:'0.1.16'});
+  assert.equal(h.config().enabled,false);assert.equal(h.config().updateHints,false);assert.equal(h.config().apiKey,placeholderKey);
+  assert.equal(h.timers.length,1);assert.deepEqual(h.events.map(event=>event.type),['reply']);
+  h.timers[0].callback();assert.deepEqual(h.events.map(event=>event.type),['reply','runtimeReload']);
+  assert.equal(h.starts().length,0);assert.equal(h.createdOffscreens.length,0);assert.deepEqual(h.createdTabs,[]);
+});
+test('settings page permanent reload does not require a YouTube tab or refresh a guessed tab',async()=>{
+  const settingsSender={id:'test-extension-id',url:'chrome-extension://test-extension-id/settings.html?from=update#refresh'};
+  const h=harness({version:'0.1.16',diskVersion:'0.1.17'});
+  assert.deepEqual(await h.request({type:'reloadExtension',tabId:2,url:h.tabs[1].url},settingsSender),{ok:true,data:{reloading:true}});
+  assert.deepEqual(h.records.get('update-apply'),{expectedVersion:'0.1.17'});
+  assert.deepEqual(h.queries,[]);assert.deepEqual(h.reloadedTabs,[]);
+  assert.deepEqual(h.runtimeMessages,[{target:'offscreen',type:'updateStatus'}]);
+  assert.deepEqual(h.events.map(event=>event.type),['reply']);h.timers[0].callback();
+  assert.deepEqual(h.events.map(event=>event.type),['reply','runtimeReload']);
+  const restarted=harness({version:'0.1.17',initialRecords:[['update-apply',h.records.get('update-apply')]]});
+  await restarted.request({type:'settings'},settingsSender);
+  assert.equal(restarted.records.has('update-apply'),false);assert.deepEqual(restarted.reloadedTabs,[]);assert.deepEqual(restarted.queries,[]);
+});
+test('permanent reload accepts equivalent version notation and rejects a disk downgrade',async()=>{
+  for(const sender of [undefined,{id:'test-extension-id',url:'chrome-extension://test-extension-id/settings.html'}]){
+    const h=harness({version:'1.0.0',diskVersion:'1'});
+    assert.equal((await h.request({type:'reloadExtension'},sender)).ok,true);
+    assert.equal(h.records.get('update-apply').expectedVersion,'1');
+    const older=harness({version:'0.1.17',diskVersion:'0.1.16'});
+    const result=await older.request({type:'reloadExtension',version:'100'},sender);
+    assert.equal(result.ok,false);assert.match(result.error,/避免降级/);
+    assert.equal(older.timers.length,0);assert.equal(older.records.has('update-apply'),false);
+  }
+});
+test('permanent reload requires a readable matching local manifest rather than trusting the requested version',async()=>{
+  for(const diskFetch of [async()=>{throw new Error('no disk manifest');},async()=>({ok:false}),
+    async()=>({ok:true,json:async()=>{throw new SyntaxError('partial JSON');}}),
+    async()=>({ok:true,json:async()=>({manifest_version:3,short_name:'Other',name:'Other',version:'99'})})]){
+    const h=harness({version:'0.1.16',diskFetch});
+    const result=await h.request({type:'reloadExtension',version:'99.0'});
+    assert.equal(result.ok,false);assert.match(result.error,/无法读取插件文件/);
+    assert.equal(h.records.has('update-apply'),false);assert.equal(h.timers.length,0);assert.equal(h.runtimeMessages.length,0);
+  }
+});
+test('permanent reload refuses active or unconfirmed worker state from both allowed surfaces',async()=>{
+  for(const sender of [undefined,{id:'test-extension-id',url:'chrome-extension://test-extension-id/settings.html'}]){
+    for(const offscreenStatus of [{ok:true,busy:true},{ok:true},{ok:false,error:'Unknown worker state'}]){
+      const h=harness({version:'0.1.16',diskVersion:'0.1.16',offscreenStatus});
+      const existing={status:'translating',consumed:10,cues:[{zh:'保留字幕。'}]};h.records.set('existing',existing);
+      const result=await h.request({type:'reloadExtension'},sender);
+      assert.equal(result.ok,false);
+      if(offscreenStatus.busy)assert.match(result.error,/等待翻译结束/);
+      assert.equal(h.timers.length,0);assert.equal(h.records.has('update-apply'),false);
+      assert.deepEqual(h.records.get('existing'),existing);assert.equal(h.settingsWrites.length,0);
+      assert.deepEqual(h.runtimeMessages,[{target:'offscreen',type:'updateStatus'}]);
+    }
+  }
+});
+test('only this extension settings page or its actual ordinary video sender may use permanent reload',async()=>{
+  for(const sender of [
+    {id:'other',url:'chrome-extension://test-extension-id/settings.html'},
+    {id:'test-extension-id',url:'chrome-extension://test-extension-id/help.html'},
+    {id:'test-extension-id',url:'chrome-extension://test-extension-id/settings.html.evil'},
+    {id:'test-extension-id',url:'https://www.youtube.com/'},
+    {id:'test-extension-id',url:'https://www.youtube.com/shorts/'+videoId,tab:{id:1}},
+    {id:'test-extension-id',url:`https://www.youtube.com/watch?v=otherVideo2`,tab:{id:1}},
+    {id:'test-extension-id',url:`https://example.test/watch?v=${videoId}`,tab:{id:1}}
+  ]){
+    const h=harness({version:'0.1.16'});
+    assert.equal((await h.request({type:'reloadExtension'},sender)).ok,false);
+    assert.equal(h.timers.length,0);assert.equal(h.records.has('update-apply'),false);assert.equal(h.starts().length,0);
+  }
+});
+test('permanent reload shares the apply lock and does not dispatch captions acquired before the reload',async()=>{
+  const h=harness({version:'0.1.16',offscreenExists:false});
+  const starting=h.request({type:'start',videoId}),caption=await h.acquisition();
+  assert.equal((await h.request({type:'reloadExtension'})).ok,true);
+  assert.equal((await h.request({type:'reloadExtension'})).ok,false);
+  caption.finish();
+  const result=await starting;assert.equal(result.ok,false);assert.match(result.error,/正在应用新版/);
+  assert.equal(h.timers.length,1);assert.equal(h.starts().length,0);assert.equal(h.createdOffscreens.length,0);
 });
 
 test('the force button only targets the same interrupted source and never restarts a completed video',async()=>{

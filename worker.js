@@ -509,6 +509,7 @@ async function processJob({jobId, raw, metadata, key,optimize=false,quick=false,
 self.onmessage = event => {
   const message = event.data;
   const reply=(ok=true,error)=>self.postMessage({type:'ack',requestId:message.requestId,ok,error});
+  if(message.type==='updateStatus'){self.postMessage({type:'ack',requestId:message.requestId,ok:true,busy:running.size>0});return;}
   if(message.type==='cancelAll'){for(const run of running.values())run.cancelled=true;reply();return;}
   if (message.type === 'cancel') {const item=running.get(message.jobId); if(item)item.cancelled=true;reply();return;}
   if (message.type === 'start') {
