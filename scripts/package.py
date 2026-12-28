@@ -69,8 +69,8 @@ def bundle(target,version):
 已有插件   Windows 用户运行 YIHAO-Updater.exe，核对原目录，点击“备份并更新”。
 手动更新   把 {EXTENSION} 里面的文件和子文件夹复制到原插件目录，替换同名文件。
 
-下载和替换文件还需应用：在 chrome://extensions 重新加载原扩展，再刷新 YouTube。
-也可点击“更多选项”或扩展设置页的“重新加载插件”。旧面板没有按钮时，打开扩展程序选项使用新设置页按钮。请勿移除扩展。
+下载和替换文件后，点击面板底部版本号旁的“重新加载”，应用更新并刷新当前视频。
+也可使用扩展设置页底部的“重新加载插件”。旧面板没有按钮时，打开扩展程序选项使用新设置页按钮，再刷新 YouTube。请勿移除扩展。
 右下角显示 v{version} 即已更新。'''.replace('\n','\r\n').encode('utf-8-sig'))
                 for name in COMMON:package.writestr(f'{EXTENSION}/{name}',source.read(name))
             with zipfile.ZipFile(final) as package:
@@ -102,7 +102,7 @@ def release_notes(version):
 
 首次安装请在 Chrome 加载 **{EXTENSION}** 文件夹。已有插件的 Windows 用户可运行 **YIHAO-Updater.exe**，核对原目录后点击“备份并更新”。工具未签名，也可把 **{EXTENSION}** 里面的文件和子文件夹复制到原插件目录并替换。
 
-覆盖原目录后，在“更多选项”点击 **重新加载插件**。旧面板没有按钮时，进入 `chrome://extensions` → 原插件“详情” → “扩展程序选项”，点击新设置页下方的 **重新加载插件**，再回到 YouTube 刷新视频。也可直接使用原卡片的重载图标。保留原扩展和原目录，无需移除重装。
+覆盖原目录后，在面板底部版本号旁点击 **重新加载**。旧面板没有按钮时，进入 `chrome://extensions` → 原插件“详情” → “扩展程序选项”，点击新设置页下方的 **重新加载插件**，再回到 YouTube 刷新视频。也可直接使用原卡片的重载图标。保留原扩展和原目录，无需移除重装。
 '''
 
 def main():

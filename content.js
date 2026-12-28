@@ -62,6 +62,7 @@
       #panel{max-height:calc(100dvh - 156px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#526358 transparent;pointer-events:auto;background:#19231eef;border:1px solid #3b4b40;border-radius:14px;width:300px;max-width:calc(100vw - 24px);margin-top:10px;padding:18px;box-shadow:0 12px 40px #0006;backdrop-filter:blur(14px)}
       #panel{padding-bottom:10px}
       #version{display:block;text-align:right;color:#90a397;font:400 11px/14px system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.02em;user-select:text}
+      #panelFooter{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:4px}#panelFooter #reloadPlugin{font-size:11px;padding:4px 0;color:#b8c8bd}#panelFooter #reloadPlugin:disabled{opacity:.45}
       .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}h2{font-size:15px;font-weight:600;margin:0;letter-spacing:.02em}.close{border:0;padding:0 2px;background:transparent;color:#b7c4bb;font-size:21px;line-height:1}
       .topActions{display:flex;align-items:center;gap:12px}.toggle{display:flex;align-items:center;gap:6px;font-size:11px;color:#b8c8bd;cursor:pointer}.toggle input{appearance:none;width:29px;height:17px;margin:0;border:1px solid #627469;border-radius:12px;background:#3b4b40;position:relative;cursor:pointer}.toggle input::after{content:'';position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#dce6dd;transition:transform .12s}.toggle input:checked{background:#bdddc4;border-color:#bdddc4}.toggle input:checked::after{background:#203c2a;transform:translateX(12px)}.toggle input:disabled{opacity:.55;cursor:wait}
       #start{width:100%;border:0;background:#c5e2c9;color:#193021;font-weight:650;padding:12px;border-radius:9px;font-size:15px}#start:hover:not(:disabled){background:#d8eedb}#start:disabled{background:#32493a;color:#c8d9cc}
@@ -186,15 +187,16 @@
     advanced.append(updates,element('p','打开面板时检查 GitHub，每天最多一次。',{class:'hint'}));
     moreBody.append(advanced);
     const tools=element('div','',{class:'tools'}),help=element('button','使用教程',{class:'link'});help.onclick=()=>ask({type:'openHelp'}).catch(showError);
-    const reloadPlugin=element('button','重新加载插件',{id:'reloadPlugin',class:'link',title:'重新加载插件并刷新本视频，保留设置和缓存。'});
+    const reloadPlugin=element('button','重新加载',{id:'reloadPlugin',class:'link','aria-label':'重新加载插件',title:'重新加载插件并刷新本视频，保留设置和缓存。'});
     reloadPlugin.onclick=async event=>{
       if(!event.isTrusted||applyingUpdate)return;
       applyingUpdate=true;updateHint='正在重新加载插件…';render();
       try{await ask({type:'reloadExtension'});}
       catch(error){applyingUpdate=false;updateHint='';showError(error);}
     };
-    tools.append(reloadPlugin,help);moreBody.append(tools,element('p','',{id:'notes'}));moreOptions.append(moreBody);panel.append(moreOptions);
-    panel.append(element('small','v'+chrome.runtime.getManifest().version,{id:'version',title:'当前安装版本'}));
+    tools.append(help);moreBody.append(tools,element('p','',{id:'notes'}));moreOptions.append(moreBody);panel.append(moreOptions);
+    const footer=element('div','',{id:'panelFooter'});
+    footer.append(element('small','v'+chrome.runtime.getManifest().version,{id:'version',title:'当前安装版本'}),reloadPlugin);panel.append(footer);
     const dialog=element('dialog','',{id:'styleDialog','aria-labelledby':'styleTitle'}),dialogTop=element('div','',{class:'top'});
     dialogTop.append(element('h2','字幕样式',{id:'styleTitle'}));const dialogClose=element('button','×',{class:'close','aria-label':'关闭样式设置'});dialogClose.onclick=()=>dialog.close();dialogTop.append(dialogClose);dialog.append(dialogTop);
     const dialogPreview=element('div','',{id:'dialogPreview',class:'preview','aria-label':'双语样式预览'});dialogPreview.append(element('div','让每句话完整呈现。',{class:'primary'}),element('div','Keep every sentence complete.',{class:'secondary'}));dialog.append(dialogPreview);

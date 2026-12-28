@@ -1,9 +1,9 @@
 [![下载 YIHAO 翻译器最新版（ZIP）](docs/assets/download.svg)](https://github.com/chenyihao009/yihao-translator/releases/latest/download/YIHAO-Translator.zip)
 
-### 最新版 `v0.1.17`　<sub>2026-12-28</sub>
+### 最新版 `v0.1.18`　<sub>2026-12-28</sub>
 
-- “更多选项”和设置页固定提供 **重新加载插件** 按钮。
-- 更新原目录文件后点击即可应用，保留密钥、样式和字幕缓存。
+- **重新加载** 移到面板底部版本号旁，展开面板即可点击。
+- 保留设置页的重新加载入口，更新后无需删除重装。
 
 ---
 
